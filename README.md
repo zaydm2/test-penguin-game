@@ -4,6 +4,8 @@ A cozy **3D Christmas penguin hangout** that runs right in your browser.
 It's a modern, smooth-looking take on the classic penguin social games from the 2000s, built with [Three.js](https://threejs.org/).
 Waddle around a snowy island, dress up your penguin, throw snowballs, chat with other penguins and hunt for hidden gifts. 🎄
 
+### ▶️ [Play it in your browser](https://zaydm2.github.io/test-penguin-game/)
+
 ![Town Square at dusk](docs/town.jpg)
 
 > This is my first project on GitHub, so it's an early test build. Feedback is welcome! ❄️
