@@ -22,10 +22,14 @@ export class Decals {
     geo.setIndex([0, 2, 1, 0, 3, 2]);
     this.off = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
     this.nrm = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(0), 3);
-    this.par = new THREE.InstancedBufferAttribute(new Float32Array(max * 4).fill(-1e5), 4); // rot, sx, sz, birth
+    // rot, sx, sz, birth. Empty slots must have zero size: they used to be (-1e5, -1e5, -1e5, -1e5), i.e. an
+    // invisible 100 km quad each, thousands of full-screen transparent layers per frame.
+    this.par = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
+    this.clearPar();
     [this.off, this.nrm, this.par].forEach(a => a.setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('iOff', this.off); geo.setAttribute('iNrm', this.nrm); geo.setAttribute('iPar', this.par);
-    geo.instanceCount = max;
+    this.used = 0; geo.instanceCount = 0; // only draw slots that have ever held a mark
+    this.geo = geo;
     this.uniforms = { time: { value: 0 }, life: { value: life }, color: { value: new THREE.Color(color) }, opacity: { value: opacity } };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
@@ -41,6 +45,7 @@ export class Decals {
           float age = time - iPar.w;
           vA = clamp(1.0 - age / life, 0.0, 1.0) * step(0.0, age);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+          if (vA <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // faded out: no pixels at all
         }`,
       fragmentShader: `
         uniform vec3 color; uniform float opacity; varying vec2 vUv; varying float vA;
@@ -60,10 +65,12 @@ export class Decals {
     this.nrm.setXYZ(i, n ? n.x : 0, n ? n.y : 1, n ? n.z : 0);
     this.par.setXYZW(i, rot, sx, sz, this.uniforms.time.value);
     this.off.needsUpdate = this.nrm.needsUpdate = this.par.needsUpdate = true;
+    if (this.used < this.max) this.geo.instanceCount = ++this.used;
   }
-  clear() { this.par.array.fill(-1e5); this.par.needsUpdate = true; }
+  clearPar() { const a = this.par.array; for (let i = 0; i < this.max; i++) { a[i * 4] = 0; a[i * 4 + 1] = 0; a[i * 4 + 2] = 0; a[i * 4 + 3] = -1e5; } }
+  clear() { this.clearPar(); this.par.needsUpdate = true; this.used = 0; this.geo.instanceCount = 0; }
 }
-const _n = new THREE.Vector3();
+const _n = new THREE.Vector3(), _ev = new THREE.Vector3(); // _ev: scratch for burst emits (no per-frame garbage)
 function groundNormal(x, z) {
   if (!G.current.def.terrain) return _n.set(0, 1, 0);
   const e = 0.5;
@@ -164,13 +171,13 @@ export function updateVertical(e, dt, wantJump = false) {
       s.plat.squish = 1;
       kick(e, -0.3); setTimeout(() => kick(e, 0.4), 60);
       Audio.sfx('boing');
-      G.bursts.emit(new THREE.Vector3(e.x, s.y + 0.2, e.z), { count: 14, colors: [0xff7ab8, 0xffffff, 0xffd24a], speed: 2.5, up: 2, life: 0.7, glow: true });
+      G.bursts.emit(_ev.set(e.x, s.y + 0.2, e.z), { count: 14, colors: [0xff7ab8, 0xffffff, 0xffd24a], speed: 2.5, up: 2, life: 0.7, glow: true });
     } else {
       if (!e.onGround) {
         if (impact > 6) {
           kick(e, -Math.min(0.38, impact * 0.028));
           if (e.isPlayer) Audio.sfx('land');
-          G.bursts.emit(new THREE.Vector3(e.x, s.y + 0.1, e.z), { count: 10, color: 0xffffff, speed: 1.6, up: 1.2, life: 0.6 });
+          G.bursts.emit(_ev.set(e.x, s.y + 0.1, e.z), { count: 10, color: 0xffffff, speed: 1.6, up: 1.2, life: 0.6 });
         }
         if (e.isPlayer) e.stamina = e.staminaMax || 2.2;
       }
@@ -256,7 +263,7 @@ function updateSlide(p, dt, inp) {
       const g = slopeAt(nx, nz), gl = Math.hypot(g.gx, g.gz) || 1;
       // bounce off along the bank's normal and shed most of the speed
       const nxn = -g.gx / gl, nzn = -g.gz / gl, dot = p.vx * nxn + p.vz * nzn;
-      if (dot > 0) { p.vx = (p.vx - 1.6 * dot * nxn) * 0.45; p.vz = (p.vz - 1.6 * dot * nzn) * 0.45; kick(p, -0.2); G.bursts.emit(new THREE.Vector3(p.x + nxn, p.y + 0.3, p.z + nzn), { count: 16, color: 0xffffff, speed: 3, up: 2.5, life: 0.7, size: 0.8 }); }
+      if (dot > 0) { p.vx = (p.vx - 1.6 * dot * nxn) * 0.45; p.vz = (p.vz - 1.6 * dot * nzn) * 0.45; kick(p, -0.2); G.bursts.emit(_ev.set(p.x + nxn, p.y + 0.3, p.z + nzn), { count: 16, color: 0xffffff, speed: 3, up: 2.5, life: 0.7, size: 0.8 }); }
     }
   }
   moveWithTerrain(p, p.x + p.vx * dt, p.z + p.vz * dt, 1.1);
@@ -281,7 +288,7 @@ function updateSlide(p, dt, inp) {
     if (sp > 3.5 && p.sprayT <= 0) {
       p.sprayT = 0.05;
       const s = Math.sin(p.rotY), c = Math.cos(p.rotY);
-      [-1, 1].forEach(k => G.bursts.emit(new THREE.Vector3(p.x + c * 0.45 * k, p.y + 0.15, p.z - s * 0.45 * k), { count: 2, color: 0xffffff, speed: 1.2 + sp * 0.08, up: 1.2 + sp * 0.05, life: 0.5, size: 0.6 }));
+      [-1, 1].forEach(k => G.bursts.emit(_ev.set(p.x + c * 0.45 * k, p.y + 0.15, p.z - s * 0.45 * k), { count: 2, color: 0xffffff, speed: 1.2 + sp * 0.08, up: 1.2 + sp * 0.05, life: 0.5, size: 0.6 }));
     }
     if (!p.slideSound || p.slideSound <= 0) { p.slideSound = 0.18; if (Audio.slide) Audio.slide(sp, p.surface); }
     p.slideSound -= dt;
@@ -345,7 +352,7 @@ function releaseBall(p) {
     base.stack.push({ mesh: b.mesh, r: b.r, y: b.y });
     base.topR = b.r;
     base.plat.top = b.y + b.r * 0.92;
-    G.bursts.emit(new THREE.Vector3(b.x, b.y, b.z), { count: 16, color: 0xffffff, speed: 2, up: 2, life: 0.7 });
+    G.bursts.emit(_ev.set(b.x, b.y, b.z), { count: 16, color: 0xffffff, speed: 2, up: 2, life: 0.7 });
     Audio.sfx('pop');
     if (base.stack.length === 3) makeSnowman(base);
     return;
@@ -387,7 +394,7 @@ function makeSnowman(base) {
     arm.rotation.y = head.rotation.y;
     G.current.group.add(arm); base.stack.push({ mesh: arm, r: 0, y: 0 });
   });
-  G.bursts.emit(new THREE.Vector3(base.x, top.y + 1, base.z), { count: 40, colors: [0xffffff, 0xffd24a, 0x9fdcff], speed: 3, up: 4, life: 1.2, glow: true });
+  G.bursts.emit(_ev.set(base.x, top.y + 1, base.z), { count: 40, colors: [0xffffff, 0xffd24a, 0x9fdcff], speed: 3, up: 4, life: 1.2, glow: true });
   if (G.onSnowman) G.onSnowman(base);
 }
 export function clearBalls(ctx) { (ctx.balls || []).slice().forEach(o => { if (!o.snowman) removeBall(o); }); }
@@ -467,7 +474,7 @@ export function updatePet(e, dt, t, baseY) {
     }
     case 'dig': {
       tx = pet.digAt.x; tz = pet.digAt.z; speed = 3;
-      if (Math.random() < dt * 14) G.bursts.emit(new THREE.Vector3(tx, m.position.y, tz), { count: 3, color: 0xffffff, speed: 1.6, up: 2.2, life: 0.5 });
+      if (Math.random() < dt * 14) G.bursts.emit(_ev.set(tx, m.position.y, tz), { count: 3, color: 0xffffff, speed: 1.6, up: 2.2, life: 0.5 });
       if (pet.t <= 0.05 && !pet.dug) { pet.dug = true; G.spawnCoinPickup && G.spawnCoinPickup(tx, tz, 3 + Math.floor(Math.random() * 6)); }
       if (pet.t <= 0) { pet.state = 'follow'; pet.dug = false; }
       break;

@@ -179,6 +179,7 @@ function crateProp() {
   return g;
 }
 const sbGeo = new THREE.IcosahedronGeometry(1, 3);
+const _tip = new THREE.Vector3(), _bob = new THREE.Vector3();
 
 function attach(rec, key, obj, flipper = 1) { if (rec.props[key]) return rec.props[key]; (flipper.isObject3D ? flipper : rec.e.P.flippers[flipper]).add(obj); rec.props[key] = obj; return obj; }
 function detach(rec, key) { const o = rec.props[key]; if (o) { o.parent && o.parent.remove(o); delete rec.props[key]; } }
@@ -257,7 +258,8 @@ ACTS.patrol = {
       return;
     }
     // wave at anyone who passes close by (players get a proper greeting from the greeter)
-    for (const o of [G.player, ...G.npcs]) {
+    for (let oi = -1; oi < G.npcs.length; oi++) {
+      const o = oi < 0 ? G.player : G.npcs[oi];
       if (o === e || dist(o, e) > 4 || (st.waved[o.name] || -99) > t - 20) continue;
       st.waved[o.name] = t; st.waveStop = 1.5; st.waveAt = { x: o.x, z: o.z }; e.waveT = 1.4;
       if (!o.isPlayer) { setTimeout(() => { o.waveT = 1.2; }, 400); if (Math.random() < 0.5) talk(e, [`Good day, ${o.name}!`, 'Carry on, carry on!'], 1, 20); }
@@ -399,8 +401,8 @@ ACTS.fishCrate = {
       }
     }
     // fishing line from the rod tip to the bobber
-    const tip = rod.userData.tip.getWorldPosition(new THREE.Vector3());
-    const bob = st.fish && st.ft < 0.5 ? st.fish.position : new THREE.Vector3(h.x + 0.15, bobY, h.z);
+    const tip = rod.userData.tip.getWorldPosition(_tip);
+    const bob = st.fish && st.ft < 0.5 ? st.fish.position : _bob.set(h.x + 0.15, bobY, h.z);
     st.bob.position.copy(bob);
     const pos = st.line.geometry.attributes.position; pos.setXYZ(0, tip.x, tip.y, tip.z); pos.setXYZ(1, bob.x, bob.y, bob.z); pos.needsUpdate = true;
     st.line.geometry.computeBoundingSphere();

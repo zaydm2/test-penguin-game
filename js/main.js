@@ -5,7 +5,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 import { G } from './state.js';
 import { createPenguin, animatePenguin, createPuff, COLORS } from './penguin.js';
@@ -17,7 +16,8 @@ import { twinkleBulbs, giftBox, BULBS } from './props.js';
 import { softDot } from './textures.js';
 import { sparkleUniforms } from './materials.js';
 import { windUniform, bevelPass } from './assets-blender.js';
-import { STEP, supportAt, placeOnSupport, groundAt } from './physics.js';
+import { STEP, supportAt, placeOnSupport, groundAt, inPlat } from './physics.js';
+import { HIDDEN, observeStatic, commitStatic, commitStep, chunkInstanced, bakeLights, ContactShadows, CrowdSkin, watchdog, lodBatches, showShadowProxies, dissolveAll, stats as perfStats } from './perf.js';
 import { Decals, updatePlayerMotion, moveEntity, updateVertical, applyTraversalPose, updatePet, kick, clearBalls } from './player.js';
 import { Audio } from './audio.js';
 import { initUI } from './ui.js';
@@ -42,6 +42,11 @@ const labels = document.getElementById('labels');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// the sun's shadow map is cached: it's only re-rendered when the light moves (time of day, a new
+// shadow-grid cell, a room change) — moving characters use contact shadows instead
+renderer.shadowMap.autoUpdate = false;
+G.shadowDirty = true;
+G.perf = { dissolved: 0 };
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 app.appendChild(renderer.domElement);
@@ -58,9 +63,11 @@ scene.add(sky.mesh);
 const hemi = new THREE.HemisphereLight(0xd4e3ff, 0xeae6f2, 1.0);
 const sun = new THREE.DirectionalLight(0xffe0b2, 2.6);
 sun.castShadow = true;
-sun.shadow.camera.left = sun.shadow.camera.bottom = -28;
-sun.shadow.camera.right = sun.shadow.camera.top = 28;
-sun.shadow.camera.near = 1; sun.shadow.camera.far = 160;
+// a 64 m square that follows the player in 8 m steps (so it never needs re-rendering while you walk inside a cell)
+const SHADOW_HALF = 32, SHADOW_SNAP = 8;
+sun.shadow.camera.left = sun.shadow.camera.bottom = -SHADOW_HALF;
+sun.shadow.camera.right = sun.shadow.camera.top = SHADOW_HALF;
+sun.shadow.camera.near = 20; sun.shadow.camera.far = 130;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
 sun.shadow.radius = 4;
 const rim = new THREE.DirectionalLight(0xaecbff, 0.55);
@@ -82,32 +89,57 @@ Object.values(G.decals).forEach(d => scene.add(d.mesh));
 const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
-// guard: a single NaN/Inf pixel would smear into a black block through the bloom mip chain
-composer.addPass(new ShaderPass({
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = vec4(min(c.rgb, vec3(64.0)), c.a); }'
-}));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.55, 0.92);
+// NaN/Inf guard lives inside bloom's bright-pass now (one fewer full-screen pass): a single bad pixel
+// would otherwise smear into a black block through the bloom mip chain
+bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace(
+  'vec4 texel = texture2D( tDiffuse, vUv );',
+  'vec4 texel = texture2D( tDiffuse, vUv ); if ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 ); texel.rgb = min( texel.rgb, vec3( 64.0 ) );');
+bloom.materialHighPassFilter.needsUpdate = true;
+// bloom runs at half the screen resolution (its blur chain starts at a quarter): ~75% cheaper, softer glow
+const bloomSetSize = bloom.setSize.bind(bloom);
+bloom.setSize = (w, h) => bloomSetSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+G.composer = composer; G.bloom = bloom; // (debug / profiling handles)
 
+// Graphics presets (Field Guide → Settings). particles scales snowfall + burst density; lod is how far
+// small-prop batches are drawn; msaa is the HDR target's sample count.
 const QUALITY = {
-  low: { pr: 1, bloom: false, shadow: 1024, snow: 700, shadows: true, composer: false },
-  med: { pr: 1.25, bloom: true, shadow: 1536, snow: 1400, shadows: true, composer: true },
-  high: { pr: 2, bloom: true, shadow: 2048, snow: 2200, shadows: true, composer: true }
+  low: { pr: 1, bloom: false, shadow: 0, particles: 0.3, lod: 60, msaa: 0, composer: false },
+  med: { pr: 1.25, bloom: true, shadow: 1024, particles: 0.6, lod: 95, msaa: 2, composer: true },
+  high: { pr: 1.5, bloom: true, shadow: 2048, particles: 1, lod: 170, msaa: 4, composer: true }
 };
+const SNOW_MAX = 2200;
+let shadowsOn = null;
 function applyQuality() {
   const q = QUALITY[save.quality] || QUALITY.high;
   const pr = Math.min(devicePixelRatio, q.pr);
   renderer.setPixelRatio(pr);
   composer.setPixelRatio(pr);
   bloom.enabled = q.bloom;
-  if (sun.shadow.mapSize.x !== q.shadow) {
+  [composer.renderTarget1, composer.renderTarget2].forEach(t => { if (t.samples !== q.msaa) { t.samples = q.msaa; t.dispose(); } });
+  const wantShadows = q.shadow > 0;
+  if (wantShadows !== shadowsOn) {
+    shadowsOn = wantShadows;
+    renderer.shadowMap.enabled = wantShadows; // (Low: contact shadows only)
+    scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
+  }
+  if (wantShadows && sun.shadow.mapSize.x !== q.shadow) {
     sun.shadow.mapSize.set(q.shadow, q.shadow);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
-  snowfall.geometry.setDrawRange(0, q.snow);
+  G.shadowDirty = true;
+  G.particleScale = q.particles;
+  // Low / Medium give small props their own distance-culled batches (High merges everything): rebuild on a change
+  const split = q.lod < 120, wasSplit = (G.lodDistance || 170) < 120;
+  G.lodDistance = q.lod;
+  if (split !== wasSplit && G.modsReady) {
+    dissolveAll();
+    for (const k in built) built[k].batchState = null;
+    scheduleBatch(current, 0.3);
+  }
+  snowfall.geometry.setDrawRange(0, Math.round(SNOW_MAX * q.particles));
   resize();
 }
 function resize() {
@@ -133,6 +165,7 @@ function atmosState(name) {
 }
 function setAtmosphere(name, instant = false) {
   atm.from = instant ? null : snapshotAtmos();
+  atm.dirty = true; G.shadowDirty = true;
   atm.name = name; atm.k = instant ? 1 : 0;
   save.atmos = name; persist();
   if (G.onAtmos) G.onAtmos(name, instant); // villagers follow the sundial
@@ -149,6 +182,9 @@ function snapshotAtmos() {
 }
 function updateAtmosphere(dt) {
   if (G.current && G.current.def.interior) return;
+  if (!atm.from && !atm.dirty) return; // settled: nothing to blend this frame
+  atm.dirty = false;
+  if (atm.from) G.shadowDirty = true; // the sun is sweeping across the sky
   atm.k = Math.min(1, atm.k + dt / 2.2);
   const { A, P, sun: sd } = atmosState(atm.name);
   const f = atm.from, k = f ? THREE.MathUtils.smootherstep(atm.k, 0, 1) : 1;
@@ -171,6 +207,7 @@ function updateAtmosphere(dt) {
   const tint = atm.name === 'night' ? 0x34407a : atm.name === 'sunset' ? 0x9a88c0 : 0x8fa8d6;
   Object.values(G.decals).forEach(d => d.uniforms.color.value.set(tint));
   G.lampBoost = A.lamps;
+  if (current && current.lightPools) current.lightPools.material.opacity = THREE.MathUtils.clamp(0.08 + (A.lamps - 0.6) * 0.45, 0.08, 0.5);
   if (G.lighthouseBeam) G.lighthouseBeam.uniforms.strength.value = Math.max(0.15, A.lamps - 0.5);
   if (atm.k >= 1) atm.from = null;
 }
@@ -190,7 +227,9 @@ function makeEntity(def, isPlayer = false) {
   };
   e.P = createPenguin(e);
   if (def.scale) e.P.root.scale.setScalar(def.scale);
+  e.P.root.userData.noBatch = true;
   e.puffMesh = createPuff(e.puff);
+  e.puffMesh.userData.noBatch = true;
   e.puffPos = new THREE.Vector3(e.x - 1, 0, e.z + 1);
   e.puffHop = 0;
   e.tag = document.createElement('div');
@@ -202,6 +241,7 @@ function refreshPuff(e) {
   const parent = e.puffMesh.parent;
   if (parent) parent.remove(e.puffMesh);
   e.puffMesh = createPuff(e.puff);
+  e.puffMesh.userData.noBatch = true; e.rigReady = false;
   if (G.applyPuffAcc) G.applyPuffAcc(e);
   if (current) current.group.add(e.puffMesh);
 }
@@ -241,7 +281,70 @@ function buildRoom(id) {
   ctx.npcs = ctx.npcDefs.map(d => makeEntity(d));
   built[id] = ctx;
   if (G.onRoomBuilt) G.onRoomBuilt(ctx);
+  // lantern/window/tree point lights -> emissive bulbs + baked ground light pools (the café keeps its hearth fire)
+  ctx.lightBake = bakeLights(ctx, { keep: l => l.castShadow, groundAt: (x, z, y) => roomGround(ctx, x, z, y) });
   return ctx;
+}
+function roomGround(ctx, x, z, fromY) {
+  let y = ctx.def.terrain ? terrainHeight(x, z) : 0;
+  for (const p of ctx.platforms || []) if (!p.ramp && inPlat(p, x, z, 0) && p.top <= fromY && p.top > y) y = p.top;
+  return y;
+}
+// static batching: watch the room for a moment, then merge everything that held still
+function scheduleBatch(ctx, delay = 1.2) {
+  if (ctx.batchState) return;
+  ctx.batchState = { obs: observeStatic(ctx.group), t: delay };
+}
+// stand-ins with the batches' real geometry + material, so their programs compile (in parallel, where the driver
+// supports it) before the batches go live
+function compileBatches(meshes) {
+  if (!renderer.compileAsync) return null;
+  const g = new THREE.Group();
+  for (const m of meshes) { const t = new THREE.Mesh(m.geometry, m.material); t.receiveShadow = m.receiveShadow; t.frustumCulled = false; g.add(t); }
+  // programs depend on the output target (the composer's linear HDR buffer: no tone mapping / sRGB encode there),
+  // and compileAsync builds them synchronously for whatever target is bound right now
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(QUALITY[save.quality].composer ? composer.readBuffer : null);
+  const p = renderer.compileAsync(g, camera, scene);
+  renderer.setRenderTarget(prev);
+  return p;
+}
+// draw a batch once into a 1x1 target with a trivial material: three uploads every attribute of the geometry
+// on first use, so this moves the buffer upload off the swap frame (programs are handled by compileBatches)
+const warmRT = new THREE.WebGLRenderTarget(1, 1), warmScene = new THREE.Scene();
+const warmMat = new THREE.MeshBasicMaterial(), warmObj = new THREE.Mesh(new THREE.BufferGeometry(), warmMat);
+warmObj.frustumCulled = false; warmScene.add(warmObj);
+function warmMesh(m) {
+  warmObj.geometry = m.geometry;
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(warmRT); renderer.render(warmScene, camera); renderer.setRenderTarget(prev);
+}
+function tickBatch(ctx, dt) {
+  // a batch split because its colours started animating: observe + merge the freed meshes again
+  if (G.perf.rebatch && ctx.batchState && ctx.batchState.done) {
+    G.perf.rebatch = false;
+    const prev = ctx.batchState.result;
+    ctx.batchState = null; scheduleBatch(ctx, 0.6);
+    ctx.batchState.prev = prev;
+  }
+  const b = ctx.batchState;
+  if (!b || b.done) return;
+  b.t -= dt;
+  if (b.t > 0) return;
+  // the merge runs a few ms per frame (no hitch on entering a room); `ms` is the total work, `frames` the spread
+  const t0 = performance.now();
+  if (!b.job) { b.job = commitStatic(b.obs); b.job.compile = compileBatches; b.job.warm = warmMesh; b.obs = null; b.ms = 0; b.frames = 0; }
+  const res = commitStep(b.job, G.batchBudgetMs || 4);
+  b.ms += performance.now() - t0; b.frames++;
+  if (!res) return;
+  const t1 = performance.now();
+  b.result = res;
+  b.result.chunks = chunkInstanced(ctx.group) + (b.prev ? b.prev.chunks : 0);
+  b.ms += performance.now() - t1;
+  b.result.swapMs = Math.round(t1 - t0); b.result.chunkMs = Math.round(performance.now() - t1);
+  b.result.ms = Math.round(b.ms); b.result.frames = b.frames;
+  b.result.passes = (b.prev ? b.prev.passes || 1 : 0) + 1;
+  b.job = null; b.done = true;
 }
 
 const giftGlowMat = new THREE.SpriteMaterial({ map: softDot(), color: new THREE.Color(1.4, 1.05, 0.4), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -252,7 +355,9 @@ function spawnGifts(ctx) {
     if (save.gifts.includes(gd.id)) return;
     const y = gd.y !== null && gd.y !== undefined ? gd.y : supportAt(gd.x, gd.z, 100).y;
     const m = new THREE.Group();
+    m.userData.noBatch = true;
     m.add(giftBox(0.6, '#ffcf3a', '#c8102e'));
+    m.traverse(o => { o.castShadow = false; });
     const glow = new THREE.Sprite(giftGlowMat); glow.scale.setScalar(1.6); glow.position.y = 0.3; m.add(glow);
     m.position.set(gd.x, y + 0.3, gd.z);
     ctx.group.add(m);
@@ -269,7 +374,7 @@ function applyRoomLook(def) {
   if (outdoor) {
     scene.background = null;
     scene.environment = envs[atm.name];
-    atm.from = null; atm.k = 1;
+    atm.from = null; atm.k = 1; atm.dirty = true;
     updateAtmosphere(0);
   } else {
     scene.fog = null;
@@ -280,6 +385,8 @@ function applyRoomLook(def) {
     scene.environment = envInterior; scene.environmentIntensity = 0.35;
     renderer.toneMappingExposure = 1.1;
   }
+  rim.visible = outdoor; // indoors: hemisphere + sun + the hearth fire = 3 lights
+  G.shadowDirty = true;
 }
 
 function enterRoom(id, spawn) {
@@ -313,6 +420,8 @@ function enterRoom(id, spawn) {
   });
   G.npcs = npcs;
   spawnGifts(ctx);
+  if (G.modsReady) scheduleBatch(ctx);
+  G.shadowDirty = true; lastShadowCell = '';
   camYaw = ctx.def.interior ? 0 : Math.atan2(player.x - 0, player.z + 3);
   camFollowY = player.y;
   camDist = ctx.def.interior ? 12 : 13;
@@ -495,6 +604,7 @@ let aiming = false;
 const mouse = new THREE.Vector2(0, 0);
 let drag = null, rightDown = false, slideEdge = false;
 const raycaster = new THREE.Raycaster();
+raycaster.layers.enableAll();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let throwCooldown = 0;
 G.jumpBuffer = 0; G.idleT = 0;
@@ -890,6 +1000,7 @@ function updateEntityVisual(e, dt, t) {
 // ------------------------------------------------------------------ camera
 const camTarget = new THREE.Vector3();
 const camKick = new THREE.Vector3();
+const _goal = new THREE.Vector3(), _camPos = new THREE.Vector3();
 let camFollowY = 0, focusOverride = null;
 G.camManual = 0;
 function updateCamera(dt) {
@@ -909,10 +1020,10 @@ function updateCamera(dt) {
   const fy = player.onGround ? player.y : THREE.MathUtils.clamp(camFollowY, player.y - 2.5, player.y + 1);
   camFollowY += (fy - camFollowY) * Math.min(1, dt * (player.onGround ? 5 : 2.2));
   if (snapCamera) camFollowY = player.y;
-  const goal = focusOverride ? focusOverride.clone() : new THREE.Vector3(player.x, 1.3 + camFollowY, player.z);
+  const goal = focusOverride ? _goal.copy(focusOverride) : _goal.set(player.x, 1.3 + camFollowY, player.z);
   if (snapCamera) camTarget.copy(goal); else camTarget.lerp(goal, Math.min(1, dt * (player.mode === 'slide' ? 10 : 6)));
   const dist = camDist + Math.min(4, sp * 0.12);
-  const pos = new THREE.Vector3(
+  const pos = _camPos.set(
     camTarget.x + Math.sin(camYaw) * Math.cos(pitch) * dist,
     camTarget.y + Math.sin(pitch) * dist,
     camTarget.z + Math.cos(camYaw) * Math.cos(pitch) * dist);
@@ -928,14 +1039,20 @@ function updateCamera(dt) {
   snapCamera = false;
   updateSunRig();
 }
+let lastShadowCell = '', shadowRefreshT = 0;
 function updateSunRig() {
   const dir = atm.sunDir;
-  const cx = G.mode === 'play' ? player.x : camTarget.x, cz = G.mode === 'play' ? player.z : camTarget.z;
-  sun.target.position.set(cx, camFollowY, cz);
-  sun.position.set(cx + dir.x * 70, camFollowY + dir.y * 70, cz + dir.z * 70);
-  if (current.def.interior) sun.position.set(cx + dir.x * 30, 30, cz + dir.z * 30);
+  // snap the shadow frustum to an 8 m grid: the cached shadow map stays valid while you move within a cell
+  const px = G.mode === 'play' ? player.x : camTarget.x, pz = G.mode === 'play' ? player.z : camTarget.z;
+  const cx = Math.round(px / SHADOW_SNAP) * SHADOW_SNAP, cz = Math.round(pz / SHADOW_SNAP) * SHADOW_SNAP;
+  const cy = Math.round(camFollowY / 4) * 4;
+  const cell = cx + ',' + cy + ',' + cz;
+  if (cell !== lastShadowCell) { lastShadowCell = cell; G.shadowDirty = true; }
+  sun.target.position.set(cx, cy, cz);
+  sun.position.set(cx + dir.x * 70, cy + dir.y * 70, cz + dir.z * 70);
+  if (current.def.interior) { sun.target.position.set(0, 0, 0); sun.position.set(dir.x * 30, 30, dir.z * 30); }
   rim.target.position.copy(sun.target.position);
-  rim.position.set(cx - dir.x * 40, camFollowY + 25, cz - dir.z * 40);
+  rim.position.set(cx - dir.x * 40, cy + 25, cz - dir.z * 40);
 }
 
 // ------------------------------------------------------------------ minigames
@@ -955,10 +1072,32 @@ G.fmtTime = fmtTime;
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: 0x0a1030, transparent: true, opacity: 0.4, depthWrite: false, alphaMap: softDot() }));
 blob.rotation.x = -Math.PI / 2; blob.renderOrder = 2;
 scene.add(blob);
+blob.visible = false;
+const contact = new ContactShadows(96);
+scene.add(contact.mesh);
+G.contact = contact;
+function updateContactShadows() {
+  contact.begin();
+  for (let i = -1; i < npcs.length; i++) {
+    const e = i < 0 ? player : npcs[i];
+    if (e.far || !e.P.root.parent) continue;
+    const s = (e.def && e.def.scale) || 1;
+    const gy = isFinite(e.supportY) ? e.supportY : e.y;
+    contact.add(e.x, gy, e.z, 0.62 * s, Math.max(0, e.y - gy));
+    if (e.puff !== 'none' && e.puffMesh && e.puffMesh.parent) { const pm = e.puffMesh.position; contact.add(pm.x, isFinite(e.petY) ? e.petY : pm.y, pm.z, 0.36, 0); }
+  }
+  const balls = current.balls;
+  if (balls) for (const b of balls) if (b.mesh && b.mesh.parent) contact.add(b.mesh.position.x, b.mesh.position.y - (b.r || 0.4), b.mesh.position.z, (b.r || 0.4) * 1.15, 0);
+  const kicks = G.quests && G.quests.kickables;
+  if (kicks && G.currentId === 'world') for (const k of kicks) if (k.mesh.parent && k.mesh.visible) {
+    const gy = groundAt(k.x, k.z);
+    contact.add(k.x, gy, k.z, k.r * 1.3, Math.max(0, k.y - k.r - gy));
+  }
+  contact.end();
+}
 function updateBlob() {
-  const h = player.y - player.supportY;
-  blob.visible = !player.onGround && isFinite(player.supportY) && h > 0.15 && !current.def.interior;
-  if (!blob.visible) return;
+  updateContactShadows();
+  return;
   blob.position.set(player.x, player.supportY + 0.06, player.z);
   blob.scale.setScalar(THREE.MathUtils.clamp(1.1 - h * 0.08, 0.45, 1.1));
   blob.material.opacity = THREE.MathUtils.clamp(0.5 - h * 0.04, 0.15, 0.5);
@@ -1158,11 +1297,18 @@ function step(raw, render) {
   updateMinigames(dt);
   if (current.berg) {
     let tilt = 0;
-    [player, ...npcs].forEach(e => { if (e.plat && e.plat.berg) tilt += (e.x - current.bergC.x) * (e.action === 'dance' ? 0.0025 : 0.0008); });
+    for (let i = -1; i < npcs.length; i++) { const e = i < 0 ? player : npcs[i]; if (e.plat && e.plat.berg) tilt += (e.x - current.bergC.x) * (e.action === 'dance' ? 0.0025 : 0.0008); }
     current.berg.rotation.z += (-THREE.MathUtils.clamp(tilt, -0.05, 0.05) - current.berg.rotation.z) * Math.min(1, dt * 1.5);
   }
   player.far = false;
-  [player, ...npcs].forEach(e => { if (!e.far) updateEntityVisual(e, dt, t); else { e.tag.style.display = 'none'; if (e.bubble) e.bubble.style.display = 'none'; } });
+  for (let i = -1; i < npcs.length; i++) {
+    const e = i < 0 ? player : npcs[i];
+    if (!e.rigReady) prepRig(e);
+    // full animation near the camera; beyond ~55 m just keep the penguin in place (no flipper/face/pet work)
+    const cd2 = (e.x - camera.position.x) ** 2 + (e.z - camera.position.z) ** 2;
+    if (!e.far && (e.isPlayer || cd2 < 55 * 55)) updateEntityVisual(e, dt, t);
+    else { e.P.root.position.set(e.x, e.y, e.z); e.P.root.rotation.y = e.rotY; e.tag.style.display = 'none'; if (e.bubble) e.bubble.style.display = 'none'; }
+  }
   giftObjs.forEach(g => { g.mesh.rotation.y = t * 1.2; g.mesh.position.y = g.y + 0.35 + Math.sin(t * 2.5 + g.ph) * 0.15; });
   pickups.forEach(c => { c.mesh.rotation.z = t * 3; c.mesh.position.y = c.y + 0.5 + Math.sin(t * 4) * 0.1; });
   updateBlob();
@@ -1178,12 +1324,12 @@ function step(raw, render) {
   }
   // tree lights pulse to the beat when anyone dances near the big tree
   let dance = 0;
-  if (current.def.terrain) [player, ...npcs].forEach(e => { if (e.action === 'dance' && Math.hypot(e.x, e.z + 6) < 10) dance = 1; });
+  if (current.def.terrain) for (let i = -1; i < npcs.length; i++) { const e = i < 0 ? player : npcs[i]; if (e.action === 'dance' && Math.hypot(e.x, e.z + 6) < 10) dance = 1; }
   G.treeDance = THREE.MathUtils.lerp(G.treeDance || 0, dance, Math.min(1, dt * 3));
   twinkleBulbs(t);
   if (G.treeDance > 0.01) BULBS.forEach((m, i) => { m.emissiveIntensity = m.emissiveIntensity * (1 - G.treeDance) + G.treeDance * (1.5 + Math.pow(Math.max(0, Math.sin(t * 8.4 + i * 0.6)), 4) * 7); });
   bursts.update(dt);
-  Object.values(G.decals).forEach(d => { d.uniforms.time.value = t; });
+  for (const k in G.decals) G.decals[k].uniforms.time.value = t;
   windUniform.value = t;
   snowfall.material.uniforms.time.value = t;
   snowfall.material.uniforms.center.value.copy(camTarget);
@@ -1191,15 +1337,49 @@ function step(raw, render) {
   current.timed.forEach(m => { m.uniforms.time.value = t; });
   updateAtmosphere(raw);
   updateCamera(raw);
+  tickBatch(current, raw);
+  syncCrowd();
+  watchdog(500);
+  lodBatches(camera, G.lodDistance || 170);
+  shadowRefreshT -= raw;
+  if (shadowRefreshT <= 0) { shadowRefreshT = 3; G.shadowDirty = true; } // slow refresh for pop-up targets, flags…
   if (!render) return;
+  draw(raw);
+}
+function draw(raw) {
+  const refresh = G.shadowDirty && renderer.shadowMap.enabled;
+  // cached shadows: re-render the map only when something changed; the static casters' shadow-only proxies are
+  // switched on for just this frame (they write nothing to the screen)
+  if (refresh) { renderer.shadowMap.needsUpdate = true; G.shadowDirty = false; G.perf.shadowRenders = (G.perf.shadowRenders || 0) + 1; showShadowProxies(true); }
   if (QUALITY[save.quality].composer) composer.render(raw);
   else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+  if (refresh) showShadowProxies(false);
+}
+// characters: their parts are drawn by the shared CrowdSkin (one skinned mesh per material type) and stay out of
+// the cached shadow map (they get contact shadows instead)
+function prepRig(e) {
+  e.rigReady = true;
+  const P = e.P;
+  P.root.traverse(o => { o.castShadow = false; });
+  if (e.puffMesh) e.puffMesh.traverse(o => { o.castShadow = false; });
+  crowd.dirty = true;
+}
+// every penguin + Snowpuff in the room renders through one skinned mesh per material type
+const crowd = new CrowdSkin(scene);
+G.crowd = crowd;
+const rigs = [];
+function syncCrowd() {
+  rigs.length = 0;
+  for (let i = -1; i < npcs.length; i++) {
+    const e = i < 0 ? player : npcs[i];
+    if (!e.P.root.parent) continue;
+    rigs.push(e.P.root);
+    if (e.puffMesh && e.puffMesh.parent) rigs.push(e.puffMesh);
+  }
+  crowd.sync(rigs);
 }
 // draw a frame right now (photo mode reads the canvas in the same task, so no preserveDrawingBuffer needed)
-G.renderNow = () => {
-  if (QUALITY[save.quality].composer) composer.render(0);
-  else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
-};
+G.renderNow = () => draw(0);
 
 // ------------------------------------------------------------------ boot
 const api = {
@@ -1238,6 +1418,7 @@ function applyOutfit(changes) {
   const puffChanged = changes.puff !== undefined && changes.puff !== player.puff;
   Object.assign(player, { colorIdx: save.colorIdx, hat: save.hat, scarf: save.scarf, puff: save.puff });
   player.P.setOutfit(player);
+  player.rigReady = false;
   if (puffChanged) refreshPuff(player);
   if (changes.puffAcc !== undefined && G.applyPuffAcc) G.applyPuffAcc(player);
   if (changes.name !== undefined) { player.name = save.name; player.tag.textContent = player.name; }
@@ -1259,7 +1440,34 @@ window.penguinGame = {
   enter(id) { enterRoom(id); },
   // run n fixed 60 Hz ticks synchronously (frame-rate independent testing), then draw once
   advance(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) step(dt, i === n - 1); },
-  get current() { return current; }
+  get current() { return current; },
+  // render stats for one frame: draw calls / triangles across every pass (shadow + main + post)
+  stats() {
+    renderer.info.autoReset = false; renderer.info.reset(); draw(0);
+    const r = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, programs: renderer.info.programs.length };
+    renderer.info.autoReset = true;
+    let lights = 0; scene.traverseVisible(o => { if (o.isLight) lights++; });
+    return { ...r, lights, shadowMap: renderer.shadowMap.enabled ? sun.shadow.mapSize.x : 0, pixelRatio: renderer.getPixelRatio(), batching: { ...perfStats(), ...(current.batchState && current.batchState.result) }, lightBake: current.lightBake };
+  },
+  // frame-time benchmark: n back-to-back 60 Hz ticks (simulation + render). GPU time comes from timer queries
+  // (sustained, so the GPU isn't measured at idle clocks); main-pass calls/triangles from one extra frame.
+  async bench(n = 60) {
+    const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    const qs = [], cpu = [];
+    for (let i = 0; i < n; i++) {
+      const q = ext && gl.createQuery(); if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+      const c0 = performance.now(); step(1 / 60, true); cpu.push(performance.now() - c0);
+      if (q) { gl.endQuery(ext.TIME_ELAPSED_EXT); qs.push(q); }
+      if (i % 5 === 4) await new Promise(r => setTimeout(r, 0));
+    }
+    for (let k = 0; k < 100 && qs.length && !gl.getQueryParameter(qs[qs.length - 1], gl.QUERY_RESULT_AVAILABLE); k++) await new Promise(r => setTimeout(r, 10));
+    const med = a => { a = a.slice(Math.min(10, a.length >> 2)).sort((x, y) => x - y); return a.length ? +a[a.length >> 1].toFixed(2) : null; };
+    const gpu = med(qs.map(q => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6));
+    qs.forEach(q => gl.deleteQuery(q));
+    renderer.info.autoReset = false; renderer.info.reset(); draw(0);
+    const calls = renderer.info.render.calls, triangles = renderer.info.render.triangles; renderer.info.autoReset = true;
+    return { cpuMs: med(cpu), gpuMs: gpu, frameMs: Math.max(med(cpu), gpu || 0), calls, triangles, shadowRefreshes: G.perf.shadowRenders || 0, quality: save.quality, pixelRatio: renderer.getPixelRatio() };
+  }
 };
 
 Object.assign(ui, initUI(api));
@@ -1270,4 +1478,6 @@ frame();
 // gameplay modules hook into G after the world exists
 const mods = await Promise.allSettled([import('./fishing.js'), import('./cafe.js'), import('./quests.js'), import('./shop.js'), import('./villagers.js')]);
 mods.forEach(m => { if (m.status === 'rejected') console.error(m.reason); else if (m.value && m.value.init) { try { m.value.init(); } catch (err) { console.error(err); } } });
+G.modsReady = true;
+scheduleBatch(current);
 ui.ready();

@@ -37,6 +37,7 @@ export function addWindSway(mat, strength = 0.012, base = 0.8) {
   };
   const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.customProgramCacheKey = () => key + '-wind' + strength;
+  mat.userData.mergeSafe = false; // sways around each mesh's own origin, so it can't be merged
   return mat;
 }
 

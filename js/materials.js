@@ -36,6 +36,7 @@ export function addSparkle(mat, density = 9, threshold = 0.9) {
       #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => `sparkle-${density}-${threshold}`;
+  mat.userData.mergeSafe = true; // world-space only: meshes using it can be merged into static batches
   return mat;
 }
 

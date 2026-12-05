@@ -135,6 +135,7 @@ test-penguin-game/
 │   ├── quests.js        # quests, seats, kickables, quest-giver routines
 │   ├── villagers.js     # the villager cast: activities, schedules, reactions, props
 │   ├── shop.js          # Town Outfitter + perks
+│   ├── perf.js          # auto-batching, shadow proxies, contact blobs, crowd atlas
 │   ├── props.js, details.js, sky.js, particles.js, textures.js
 │   ├── audio.js         # Web Audio SFX + adaptive zone music
 │   └── ui.js            # HUD, Field Guide, photo mode
@@ -142,6 +143,23 @@ test-penguin-game/
 ```
 
 Every model and texture is built from code (no 3D model or image files), so the whole game is only a few hundred KB.
+
+## ⚡ Performance
+
+The renderer is built to hold a high frame rate on modest hardware:
+
+- **Auto-batching.** Static scenery is merged into a few hundred draw calls by material and 100 m cell. Per-mesh colour, roughness, metalness and emissive values are baked into vertex attributes. The merge is spread over many frames, so entering a zone doesn't hitch.
+- **Cached shadows.** The shadow map is redrawn only when something that casts a shadow moves. Small props use contact blobs instead of real shadows.
+- **Pooled effects.** Particles, trails and decals come from fixed pools, and the render loop creates no garbage.
+- **Quality presets** (Field Guide → Photo & Settings, saved between visits):
+
+| Preset | Pixel ratio | Shadows | MSAA | Bloom | Particles | Detail distance |
+|---|---|---|---|---|---|---|
+| High | ≤1.5 | 2048 | 4× | half-res | 100% | 170 m |
+| Medium | ≤1.25 | 1024 | 2× | half-res | 60% | 95 m |
+| Low | 1.0 | off (contact blobs) | off | off | 30% | 60 m |
+
+`penguinGame.bench()` in the browser console reports draw calls, triangles and CPU/GPU frame time.
 
 ## 🛠️ Built with
 

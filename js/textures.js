@@ -278,6 +278,42 @@ export function irisTexture(top = '#1b1450', mid = '#3b49c9', bottom = '#7fe6ff'
   return cached('iris' + top + mid + bottom, () => {
     const S = 256;
     const [c, ctx] = makeCanvas(S);
+    drawIris(ctx, 0, 0, S, top, mid, bottom);
+    const t = toTexture(c, { srgb: true });
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    return t;
+  });
+}
+
+// All eye styles packed into one 2x2 atlas, so every penguin's irises share one texture (and one draw call).
+// Returns a texture view per style: same image, offset/repeat picking its cell. userData.atlasBase is the
+// identity view, used by the crowd renderer, which bakes each view's UV transform into the vertices instead.
+export function irisAtlas(styles) {
+  const key = 'irisAtlas' + JSON.stringify(styles);
+  return cached(key, () => {
+    const S = 256, names = Object.keys(styles);
+    const [c, ctx] = makeCanvas(S * 2);
+    names.forEach((n, i) => drawIris(ctx, (i % 2) * S, (i >> 1) * S, S, ...styles[n]));
+    const base = toTexture(c, { srgb: true });
+    base.wrapS = base.wrapT = THREE.ClampToEdgeWrapping;
+    const views = {};
+    names.forEach((n, i) => {
+      const t = base.clone();
+      t.repeat.set(0.5, 0.5);
+      // canvas row 0 is the top of the image, and flipY puts it at v = 1
+      t.offset.set((i % 2) * 0.5, 0.5 - (i >> 1) * 0.5);
+      t.userData = { atlasBase: base };
+      t.needsUpdate = true;
+      views[n] = t;
+    });
+    return views;
+  });
+}
+
+function drawIris(ctx, ox, oy, S, top, mid, bottom) {
+  ctx.save(); ctx.translate(ox, oy);
+  ctx.beginPath(); ctx.rect(0, 0, S, S); ctx.clip();
+  {
     const cx = S / 2, cy = S / 2, R = S / 2;
     ctx.fillStyle = '#0a0820'; ctx.fillRect(0, 0, S, S);
     const g = ctx.createLinearGradient(0, 0, 0, S);
@@ -311,10 +347,8 @@ export function irisTexture(top = '#1b1450', mid = '#3b49c9', bottom = '#7fe6ff'
     dot(cx + R * 0.32, cy + R * 0.42, R * 0.07, 0.8);
     dot(cx - R * 0.35, cy + R * 0.3, R * 0.04, 0.6);
     for (let i = 0; i < 6; i++) dot(cx + (Math.random() - 0.5) * R, cy + R * 0.2 + Math.random() * R * 0.45, 1.5 + Math.random() * 2, 0.5);
-    const t = toTexture(c, { srgb: true });
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    return t;
-  });
+  }
+  ctx.restore();
 }
 
 // Speckled alpha map used by the "shell" fur technique on the Snowpuffs.

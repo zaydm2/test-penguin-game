@@ -2,6 +2,7 @@
 // skating, dancing by the tree), four multi-step quests, sittable benches/chairs and kickable
 // pinecones + snowballs in the Town Square.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, hook } from './state.js';
 import { Audio } from './audio.js';
 import { MB } from './materials.js';
@@ -255,17 +256,25 @@ function makeSkate(ctx) {
 
 // ------------------------------------------------------------------ kickable pinecones + snowballs
 const kickables = [];
-function pineconeGeo() {
-  const parts = [];
-  const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.8 });
+// The 42 scales and the core are baked into one shared geometry: one draw call per pinecone instead of 43.
+let coneBody = null;
+const coneMat = new THREE.MeshStandardMaterial({ color: 0x7a4a26, roughness: 0.8 });
+function pineconeBody() {
+  if (coneBody) return coneBody;
+  const parts = [], o = new THREE.Object3D();
   for (let r = 0; r < 6; r++) for (let i = 0; i < 7; i++) {
     const a = i / 7 * Math.PI * 2 + r * 0.45, y = r * 0.07 - 0.17, rad = Math.sin((r + 0.6) / 6.6 * Math.PI) * 0.12;
-    const s = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.09, 4), mat);
-    s.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad); s.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2);
-    g.add(s);
+    o.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad); o.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2); o.scale.set(1, 1, 1);
+    o.updateMatrix(); parts.push(new THREE.ConeGeometry(0.045, 0.09, 4).applyMatrix4(o.matrix));
   }
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat); core.scale.y = 1.9; g.add(core);
+  parts.push(new THREE.SphereGeometry(0.1, 10, 8).scale(1, 1.9, 1));
+  coneBody = mergeGeometries(parts);
+  parts.forEach(p => p.dispose());
+  return coneBody;
+}
+function pineconeGeo() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(pineconeBody(), coneMat));
   const cap = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 6), MB.snow); cap.position.y = 0.21; cap.scale.y = 0.5; g.add(cap);
   return g;
 }
@@ -274,7 +283,10 @@ function addKickables(ctx) {
   spots.forEach(([x, z], i) => {
     const cone = i % 3 !== 2;
     const mesh = cone ? pineconeGeo() : new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 3), MB.snow);
-    mesh.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    // they get kicked around, so: never merged into static batches, and a contact blob instead of a
+    // (cached) shadow-map shadow that would be left behind
+    mesh.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+    mesh.userData.noBatch = true;
     const r = cone ? 0.22 : 0.32;
     const y = groundAt(x, z) + r;
     mesh.position.set(x, y, z);

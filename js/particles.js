@@ -1,5 +1,6 @@
 // GPU snowfall, ground glitter, chimney smoke, embers and burst effects.
 import * as THREE from 'three';
+import { G } from './state.js';
 import { softDot } from './textures.js';
 
 // ---------- falling snow (entirely animated in the vertex shader) ----------
@@ -132,16 +133,18 @@ export class Bursts {
       this.p.push({ alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, s: 1 });
       this.mesh.setColorAt(i, this.col.set(0xffffff));
     }
-    this.cursor = 0;
+    this.cursor = 0; this.alive = 0; this.idle = false;
     this.mesh.count = max;
     this.update(0);
   }
   emit(pos, { count = 20, color = 0xffffff, speed = 3, up = 3, life = 0.9, size = 1, glow = false, colors = null }) {
+    count = Math.max(1, Math.round(count * (G.particleScale ?? 1))); // quality preset density
+    this.idle = false;
     for (let n = 0; n < count; n++) {
       const i = this.cursor = (this.cursor + 1) % this.max;
       const p = this.p[i];
       const a = Math.random() * Math.PI * 2, r = Math.random() * speed;
-      Object.assign(p, { alive: true, x: pos.x, y: pos.y, z: pos.z, vx: Math.cos(a) * r, vz: Math.sin(a) * r, vy: up * (0.4 + Math.random()), life: life * (0.6 + Math.random() * 0.6), s: size * (0.6 + Math.random() * 0.8) });
+      p.alive = true; p.x = pos.x; p.y = pos.y; p.z = pos.z; p.vx = Math.cos(a) * r; p.vz = Math.sin(a) * r; p.vy = up * (0.4 + Math.random()); p.life = life * (0.6 + Math.random() * 0.6); p.s = size * (0.6 + Math.random() * 0.8);
       p.max = p.life;
       const c = colors ? colors[n % colors.length] : color;
       this.col.set(c);
@@ -151,10 +154,13 @@ export class Bursts {
     this.mesh.instanceColor.needsUpdate = true;
   }
   update(dt) {
+    if (this.idle) return; // pool fully asleep: no matrix uploads at all
     const d = this.dummy;
+    let any = false;
     for (let i = 0; i < this.max; i++) {
       const p = this.p[i];
       if (p.alive) {
+        any = true;
         p.life -= dt;
         if (p.life <= 0) p.alive = false;
         p.vy -= 9 * dt;
@@ -167,5 +173,6 @@ export class Bursts {
       this.mesh.setMatrixAt(i, d.matrix);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
+    if (!any) this.idle = true; // every particle is now zero-scaled; skip until the next emit
   }
 }

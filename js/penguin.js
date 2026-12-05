@@ -1,7 +1,7 @@
 // Penguin + Snowpuff (pet) builders, outfits and animation.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { featherNormal, knitNormal, giftTexture, noise3, irisTexture, furAlpha } from './textures.js';
+import { featherNormal, knitNormal, giftTexture, noise3, irisAtlas, furAlpha } from './textures.js';
 
 export const COLORS = [
   { name: 'Classic Blue', hex: 0x2470d6 },
@@ -430,7 +430,7 @@ const EYE_STYLES = {
 const irisMats = {};
 function irisMaterial(style) {
   if (!irisMats[style]) {
-    const tex = irisTexture(...EYE_STYLES[style]);
+    const tex = irisAtlas(EYE_STYLES)[style];
     irisMats[style] = new THREE.MeshPhysicalMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.03 });
   }
   return irisMats[style];
