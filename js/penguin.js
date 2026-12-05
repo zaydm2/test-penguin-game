@@ -26,7 +26,10 @@ export const HATS = [
   { id: 'summit', label: '🏔️ Summit Crown' },
   { id: 'earmuffs', label: '🎧 Earmuffs' },
   { id: 'beret', label: '🎨 Beret' },
-  { id: 'none', label: 'None' }
+  { id: 'none', label: 'None' },
+  // villager-only hats (not in the wardrobe)
+  { id: 'tophat', label: '🎩 Top Hat', npc: true },
+  { id: 'captain', label: '⚓ Captain Cap', npc: true }
 ];
 
 export const SCARVES = [
@@ -318,6 +321,25 @@ function buildHat(id) {
     cap.material.side = THREE.DoubleSide; g.add(cap);
     const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.08, 8), mat); stalk.position.y = 0.17; g.add(stalk);
     g.position.set(0.04, 0.38, -0.02); g.rotation.set(-0.15, 0, 0.32);
+  } else if (id === 'tophat') {
+    // the Mayor's tall silk hat with a holly band
+    const silk = new THREE.MeshPhysicalMaterial({ color: 0x1b1b24, roughness: 0.35, sheen: 0.6, sheenColor: 0x6a6a90, clearcoat: 0.5 });
+    const crown = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0, 0.55), new THREE.Vector2(0.24, 0.55), new THREE.Vector2(0.255, 0.5), new THREE.Vector2(0.235, 0.1), new THREE.Vector2(0.25, 0.0)], 32), silk);
+    g.add(crown);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 36), silk); g.add(brim);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.09, 32, 1, true), M.santaRed); band.position.y = 0.09; g.add(band);
+    [-0.06, 0.06].forEach((x, i) => { const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 6), M.elfGreen); leaf.scale.set(1.4, 0.4, 0.8); leaf.position.set(x, 0.1, 0.24); leaf.rotation.z = i ? -0.5 : 0.5; g.add(leaf); });
+    const berry = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), M.gemR); berry.position.set(0, 0.11, 0.26); g.add(berry);
+    g.position.set(0, 0.36, -0.02); g.rotation.set(-0.08, 0, 0.1);
+  } else if (id === 'captain') {
+    // harbor captain's cap: white crown, navy band, glossy visor, brass anchor badge
+    const top = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0, 0.24), new THREE.Vector2(0.36, 0.22), new THREE.Vector2(0.46, 0.17), new THREE.Vector2(0.4, 0.12)], 32), new THREE.MeshPhysicalMaterial({ color: 0xf6f6f0, roughness: 0.6 }));
+    top.material.side = THREE.DoubleSide; g.add(top);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.38, 0.14, 32, 1, true), new THREE.MeshPhysicalMaterial({ color: 0x1d2b4f, roughness: 0.7, side: THREE.DoubleSide })); band.position.y = 0.06; g.add(band);
+    const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.025, 28, 1, false, -Math.PI / 2, Math.PI), new THREE.MeshPhysicalMaterial({ color: 0x111318, roughness: 0.15, clearcoat: 1 }));
+    visor.position.set(0, 0.0, 0.3); visor.rotation.x = 0.25; visor.scale.z = 0.7; g.add(visor);
+    const badge = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.014, 8, 16), M.gold); badge.position.set(0, 0.08, 0.4); g.add(badge);
+    g.position.set(0, 0.3, -0.02); g.rotation.x = -0.1;
   }
   return shadow(g);
 }

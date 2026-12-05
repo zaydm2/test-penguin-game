@@ -619,11 +619,13 @@ export const ZONES = {
     spawn: [0, 7], bounds: { type: 'circle', x: 0, z: -3, r: 22 }, build: buildTown,
     gifts: [[-15, 3], [15, -2], [6, -17]],
     npcs: [
-      { name: 'Holly', x: -4, z: 2, colorIdx: 6, hat: 'santa', scarf: 'green', puff: 'white', lines: ['Merry Christmas! 🎄', 'Have you seen the star on the tree? It sparkles!', 'There are hidden gifts all over the island!'] },
-      { name: 'Jingle', x: 5, z: 1.5, colorIdx: 8, hat: 'elf', scarf: 'red', puff: 'gold', lines: ['Jingle all the way! 🔔', 'Press 2 to dance with me!', 'The Dance Hall is lit tonight ✨'] },
-      { name: 'Juniper', x: 7.4, z: 10.8, colorIdx: 1, hat: 'earmuffs', scarf: 'blue', puff: 'white', scale: 0.82, stay: true, lines: ['Have you seen my ice-skate? 😢', 'The pond is no fun with one skate…'] },
-      { name: 'Pip', x: 9, z: 6.5, colorIdx: 9, hat: 'antlers', scarf: 'candy', puff: 'none', scale: 0.78, lines: ['Weee, the pond is so slippery!', 'Try throwing a snowball with T!', 'Hi!! 👋'] },
-      { name: 'Nova', x: -8, z: -4, colorIdx: 3, hat: 'beanie', scarf: 'blue', puff: 'purple', lines: ['The café has the best cocoa ☕', 'I love the lights at dusk.', 'Brrr, so cozy!'] }
+      // villagers' activities + daily schedules live in villagers.js
+      { name: 'Barnaby', x: -4.6, z: 0.6, colorIdx: 4, hat: 'beanie', scarf: 'red', puff: 'none', lines: ['Bet you can\'t dodge THIS!', 'Pip throws like a seagull 😆', 'Snowball season is the best season!'] },
+      { name: 'Pip', x: 2.6, z: -0.4, colorIdx: 9, hat: 'antlers', scarf: 'candy', puff: 'none', scale: 0.78, lines: ['Barnaby can\'t hit me! Nyeh! 😝', 'Try throwing a snowball with T!', 'Hi!! 👋'] },
+      { name: 'Mayor Waddles', x: 0.5, z: 3.5, colorIdx: 7, hat: 'tophat', scarf: 'green', puff: 'none', scale: 1.12, lines: ['A splendid tree, if I say so myself!', 'Every lantern polished. Ahem.', 'Welcome to Snowdrift Valley, citizen!'] },
+      { name: 'Mina', x: -24, z: -4.4, colorIdx: 1, hat: 'beret', scarf: 'aurora', puff: 'pink', lines: ['The Peaks look like meringue today 🎨', 'Hold still… perfect!', 'Art is mostly waiting for the light.'] },
+      { name: 'Toby', x: 9, z: -12, colorIdx: 8, hat: 'propeller', scarf: 'blue', puff: 'gold', scale: 0.7, lines: ['Wanna see me kick a pinecone? 🌲', 'I\'m building the BIGGEST snowball!', 'Wheee!'] },
+      { name: 'Juniper', x: 7.4, z: 10.8, colorIdx: 1, hat: 'earmuffs', scarf: 'blue', puff: 'white', scale: 0.82, stay: true, lines: ['Have you seen my ice-skate? 😢', 'The pond is no fun with one skate…'] }
     ]
   },
   forts: {
@@ -631,9 +633,8 @@ export const ZONES = {
     spawn: [-15, 2], bounds: { type: 'circle', x: 0, z: 0, r: 19 }, build: buildForts,
     gifts: [[-12, -10], [12, 9], [0, 12]],
     npcs: [
-      { name: 'Captain Flurry', x: -6, z: 2, colorIdx: 0, hat: 'crown', scale: 1.1, scarf: 'blue', puff: 'blue', lines: ['Defend the red fort! ❄️', 'Hit the target for coins!', 'Incoming!!'], thrower: true },
-      { name: 'Pebbles', x: 6, z: 3, colorIdx: 5, hat: 'santa', scarf: 'red', puff: 'pink', lines: ['Snowball fight!!', 'You can\'t catch me!', 'Look at the clock tower lights!'], thrower: true },
-      { name: 'Tundra', x: 12, z: -6, colorIdx: 7, hat: 'beanie', scarf: 'green', puff: 'none', lines: ['I build the best forts.', 'Need more snow…'] }
+      { name: 'Scout Kira', x: -6.6, z: -0.6, colorIdx: 5, hat: 'beanie', scarf: 'red', puff: 'pink', lines: ['Red fort, all clear! ❄️', 'Practice makes perfect aim.', 'Step on the ring for Snowball Blitz!'] },
+      { name: 'Cadet Bruno', x: 6.6, z: -0.6, colorIdx: 0, hat: 'elf', scarf: 'blue', puff: 'blue', scale: 1.08, lines: ['Blue fort reporting for duty!', 'One day I\'ll hit the gold target…', 'Brrr, guard duty is chilly.'] }
     ]
   },
   iceberg: {
@@ -642,8 +643,8 @@ export const ZONES = {
     gifts: [[7, -3], [-6, 8], [2, -6]],
     npcs: [
       { name: 'Skipper', x: 3, z: 3, colorIdx: 0, hat: 'santa', scarf: 'none', puff: 'none', lines: ['Look up — the aurora is out!', 'Let\'s all dance and tip the iceberg!', 'Fish are biting tonight 🎣'] },
-      { name: 'Drift', x: -2, z: -2, colorIdx: 1, hat: 'antlers', scarf: 'candy', puff: 'blue', lines: ['The lighthouse keeps us safe.', 'So many stars ✨'] },
-      { name: 'Keeper Barnacle', x: 23.4, z: 12.6, colorIdx: 7, hat: 'beret', scarf: 'none', puff: 'none', scale: 1.16, stay: true, lines: ['Brrr. Forty winters on this rock.', 'The lamp needs trimming…', 'Fine night for a cocoa.'] }
+      { name: 'Captain Barnacle', x: 17, z: 9.5, colorIdx: 7, hat: 'captain', scarf: 'none', puff: 'none', scale: 1.16, stay: true, lines: ['Brrr. Forty winters on this rock.', 'Ships ahoy… no, just a seagull.', 'Fine night for a cocoa.'] },
+      { name: 'Salty Finn', x: -7.6, z: -27.4, colorIdx: 6, hat: 'beanie', scarf: 'green', puff: 'none', scale: 1.05, stay: true, lines: ['Shh… they\'re biting 🎣', 'Caught one THIS big last winter.', 'Patience is the best bait.'] }
     ]
   },
   peaks: {
@@ -660,8 +661,9 @@ export const ZONES = {
     spawn: [-6.5, 3.5], bounds: { type: 'rect', minX: -11.2, maxX: 11.2, minZ: -6.6, maxZ: 6.8 }, build: buildLodge,
     gifts: [[10, 3], [-3, -5.8], [5.5, 5]],
     npcs: [
-      { name: 'Barista Bean', x: -8, z: -2.5, colorIdx: 4, hat: 'elf', scarf: 'red', puff: 'none', lines: ['Hot cocoa? Extra marshmallows! ☕', 'Warm up by the fire!'], stay: true },
-      { name: 'Grandpa Waddle', x: 0, z: 0.5, colorIdx: 7, hat: 'santa', scale: 1.08, scarf: 'green', puff: 'gold', lines: ['Back in my day, the snow was deeper…', 'Ho ho ho! 🎅', 'Pull up a chair, youngster.'], stay: true }
+      { name: 'Barista Hazel', x: -8, z: -2.5, colorIdx: 3, hat: 'elf', scarf: 'red', puff: 'none', lines: ['Hot cocoa? Extra marshmallows! ☕', 'Warm up by the fire, dear!'], stay: true },
+      { name: 'Grandpa Waddle', x: -3.4, z: -2.6, colorIdx: 7, hat: 'santa', scale: 1.08, scarf: 'green', puff: 'gold', lines: ['Back in my day, the snow was deeper…', 'Ho ho ho! 🎅', 'Pull up a chair, youngster.'], stay: true },
+      { name: 'Maple', x: 8.2, z: 1.5, colorIdx: 4, hat: 'earmuffs', scarf: 'candy', puff: 'white', stay: true, lines: ['This book is SO good 📖', 'Mmm, cinnamon cocoa.', 'The rocking chair is the best seat.'] }
     ]
   }
 };

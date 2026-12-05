@@ -37,7 +37,24 @@ Belly-slide down a mountain chute, glide on your scarf, roll giant snowballs, fi
 - **Snowball Blitz**: 30 seconds of pop-up target practice
 
 ### 🐧 A living town
-- NPCs with routines: fishing at the harbor, warming flippers by the fire, skating on the pond, dancing at the tree, watching Blitz
+A cast of named villagers, each with a job, a personality and a daily schedule:
+
+| Where | Who | What they're up to |
+|---|---|---|
+| Town Square | **Barnaby & Pip** | A snowball fight by the big tree: dodging, ducking and laughing (♪ ! ❄) |
+| Town Square | **Mayor Waddles** 🎩 | Inspects the tree and lanterns and waves at everyone who passes |
+| Bridge trail | **Mina the Artist** 🎨 | Paints the Frosty Peaks at her easel and looks up now and then |
+| Town Square | **Toby** | Rolls little snowballs, kicks pinecones and hops about |
+| Lighthouse Pier | **Captain Barnacle** ⚓ | Paces the pier with a brass spyglass and carries a lantern at night |
+| Harbor | **Salty Finn** 🎣 | Sits on his crate at an ice hole and yanks up flopping fish |
+| Snow Forts | **Scout Kira & Cadet Bruno** | Guard the ramparts, practise on the Blitz targets and cheer on your round |
+| Cocoa Café | **Barista Hazel** + regulars | Wipes mugs and steams milk; regulars sip cocoa, read and walk up to order |
+
+- **They notice you.** Within 5 m villagers turn their heads, wave and comment on your outfit: the Summit Crown, a golden scarf, the Aurora Trail, a to-go cocoa. They also give local tips ("Watch out for ice on the bridge!", "Caught anything big yet?")
+- **They copy you.** Dance (2) or wave (1) nearby and they join in. Anyone who's sitting claps instead
+- **They hit back.** Hit someone with a snowball and they hop, shake the snow off, say something cheeky, then throw one back. Hit them three times and you get a flurry
+- **They follow the clock.** Change the time with the Atmosphere Sundial (N): villagers play outside in the **afternoon**, stroll toward the plaza as the lanterns come on at **sunset**, and at **night** gather in the café or around the fire pit and tree to watch the aurora. The lighthouse keeper stays on duty
+- Villagers off-screen jump straight to wherever their schedule puts them, so a big cast costs almost no frame time
 - Comic speech bubbles that type out
 - **4 quests**, including *Cocoa for the Keeper* (deliver a hot cocoa before it cools!) and *The Lost Ice-Skate*
 - Sit on benches, rock in the café rocking chair, and dance by the tree to make its lights pulse
@@ -59,6 +76,8 @@ All music and sound effects are made in code with the Web Audio API. The music c
 | ![Belly-sliding down the Summit Chute](docs/belly-slide.jpg) | ![Ice fishing at sunset off the Lighthouse Pier](docs/fishing.jpg) |
 | ![The Cocoa Café barista station](docs/barista.jpg) | ![Summit Lookout at night](docs/summit-lookout.jpg) |
 | ![Field Guide: Wardrobe and Outfitter](docs/field-guide.jpg) | ![Field Guide: Stamp Book](docs/stamp-book.jpg) |
+| ![Villagers joining a dance by the tree](docs/villagers-dance.jpg) | ![Salty Finn lands a fish](docs/villagers-finn.jpg) |
+| ![The Cocoa Café full of villagers at night](docs/villagers-cafe-night.jpg) | |
 
 ## 🎮 Controls
 
@@ -113,7 +132,8 @@ test-penguin-game/
 │   ├── peaks.js         # Frosty Peaks time trial course
 │   ├── fishing.js       # ice fishing + fish catalogue
 │   ├── cafe.js          # barista brewing + Cozy Warmth
-│   ├── quests.js        # NPC routines, quests, seats, kickables
+│   ├── quests.js        # quests, seats, kickables, quest-giver routines
+│   ├── villagers.js     # the villager cast: activities, schedules, reactions, props
 │   ├── shop.js          # Town Outfitter + perks
 │   ├── props.js, details.js, sky.js, particles.js, textures.js
 │   ├── audio.js         # Web Audio SFX + adaptive zone music

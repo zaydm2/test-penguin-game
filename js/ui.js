@@ -157,7 +157,7 @@ export function initUI(api) {
     L.innerHTML = `<h2>🧣 Wardrobe</h2><p class="sub">Everything you own. Locked bits are sold at the Outfitter →</p>
       <h3>Name</h3><input id="name-input" type="text" maxlength="14" value="${(save.name || 'Penguin').replace(/"/g, '')}" />
       <h3>Feather colour</h3><div class="swatch-row">${api.COLORS.map((c, i) => `<div class="swatch ${i === save.colorIdx ? 'sel' : ''}" data-do="color" data-v="${i}" style="background:${hex(c.hex)}" title="${c.name}"></div>`).join('')}</div>
-      <h3>Hat</h3><div class="chips">${HATS.filter(h => h.id !== 'summit' || owns('hat', 'summit')).map(h => chip('hat', h.id, h.label, save.hat === h.id, !owns('hat', h.id))).join('')}</div>
+      <h3>Hat</h3><div class="chips">${HATS.filter(h => !h.npc && (h.id !== 'summit' || owns('hat', 'summit'))).map(h => chip('hat', h.id, h.label, save.hat === h.id, !owns('hat', h.id))).join('')}</div>
       <h3>Scarf</h3><div class="chips">${SCARVES.map(s => chip('scarf', s.id, s.label, save.scarf === s.id, !owns('scarf', s.id), s.hex)).join('')}</div>
       <h3>Snowpuff</h3><div class="chips">${PUFFS.map(p => chip('puff', p.id, p.label, save.puff === p.id, !owns('puff', p.id), p.hex)).join('')}</div>
       <h3>Snowpuff accessory</h3><div class="chips">${ACCS.map(a => chip('acc', a.value, a.label, (save.puffAcc || 'none') === a.value, !owns('acc', a.value))).join('')}</div>

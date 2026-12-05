@@ -125,6 +125,7 @@ const envs = {};
 ['afternoon', 'sunset', 'night'].forEach(k => { envs[k] = buildEnvironment(renderer, ATMOS[k].sky); });
 const envInterior = buildEnvironment(renderer, 'dusk');
 const atm = { name: save.atmos in ATMOS ? save.atmos : 'afternoon', from: null, k: 1, sunDir: new THREE.Vector3() };
+Object.defineProperty(G, 'atmos', { get: () => atm.name });
 const lerpC = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k);
 function atmosState(name) {
   const A = ATMOS[name], P = SKY_PRESETS[A.sky];
@@ -134,6 +135,7 @@ function setAtmosphere(name, instant = false) {
   atm.from = instant ? null : snapshotAtmos();
   atm.name = name; atm.k = instant ? 1 : 0;
   save.atmos = name; persist();
+  if (G.onAtmos) G.onAtmos(name, instant); // villagers follow the sundial
   scene.environment = envs[name];
   sky.moon.visible = name === 'night';
   if (G.ui.setAtmos) G.ui.setAtmos(ATMOS[name]);
@@ -217,6 +219,7 @@ function act(e, a, dur = 0) {
   e.action = e.action === a && a !== 'wave' && a !== 'cheer' ? null : a;
   e.actionTimer = dur || (a === 'wave' ? 2 : a === 'cheer' ? 2.2 : 999);
   if (a === 'sit' || a === 'dance') e.target = null;
+  if (e === player && G.onPlayerAct) G.onPlayerAct(e.action); // villagers mirror your emotes
 }
 Object.assign(G, { say, emote, act, toast: (...a) => toast(...a), addCoins: n => addCoins(n) });
 
@@ -350,6 +353,24 @@ function throwSnowball(from, tx, ty, tz) {
   kick(from, -0.08);
   if (from.isPlayer || Math.hypot(from.x - player.x, from.z - player.z) < 20) Audio.sfx('whoosh');
 }
+G.throwSnowball = (...a) => throwSnowball(...a);
+// villagers can move between the valley and the café: add / remove NPC entities at runtime
+G.makeEntity = def => makeEntity(def);
+G.addNPC = (ctx, e) => {
+  if (ctx.npcs.includes(e)) return;
+  ctx.npcs.push(e);
+  if (ctx === current) {
+    placeOnSupport(e, e.y + 2); e.petY = e.y; e.puffPos.set(e.x - 1, e.y, e.z + 1); e.placed = true;
+    ctx.group.add(e.P.root, e.puffMesh); labels.appendChild(e.tag);
+  } else e.placed = false;
+};
+G.removeNPC = (ctx, e) => {
+  const i = ctx.npcs.indexOf(e); if (i < 0) return;
+  ctx.npcs.splice(i, 1);
+  e.P.root.parent && e.P.root.parent.remove(e.P.root);
+  e.puffMesh.parent && e.puffMesh.parent.remove(e.puffMesh);
+  e.tag.remove(); clearBubble(e); e.target = null;
+};
 function updateSnowballs(dt) {
   for (let i = snowballs.length - 1; i >= 0; i--) {
     const s = snowballs[i];
@@ -368,6 +389,7 @@ function updateSnowballs(dt) {
       [player, ...npcs].forEach(e => {
         if (e === s.owner) return;
         if (Math.hypot(e.x - p.x, e.z - p.z) < 0.9 && p.y - e.y < 2.6 && p.y - e.y > -0.6) {
+          if (G.onSnowballHit && G.onSnowballHit(e, s.owner, p)) return; // villagers react in their own way
           emote(e, ['😵', '😆', '❄️', '😤'][Math.floor(Math.random() * 4)]);
           kick(e, -0.2);
           if (!e.isPlayer && s.owner === player) {
@@ -1045,8 +1067,8 @@ function updateBlitz(dt) {
       toast('🎯 Snowball Blitz! Click the pop-up targets. Gold ones are worth 3!');
     }
     if (bz.endT > 0) { bz.endT -= dt; showHUD('🎯 Time!', `${bz.score} hits`, `+${bz.score * 2} coins · ${bestTxt}`, true); if (bz.endT <= 0) hideHUD(); }
-    else if (pd < 7) showHUD('🎯 Snowball Blitz', bz.needLeave ? 'Play again?' : 'Step on the ring!', bz.needLeave ? `Step off the ring and back on · ${bestTxt}` : `30 seconds of target practice · ${bestTxt}`);
-    else if (pd < 12) hideHUD();
+    else if (pd < 7) { bz.shown = true; showHUD('🎯 Snowball Blitz', bz.needLeave ? 'Play again?' : 'Step on the ring!', bz.needLeave ? `Step off the ring and back on · ${bestTxt}` : `30 seconds of target practice · ${bestTxt}`); }
+    else if (bz.shown) { bz.shown = false; hideHUD(); } // (also after a fast-travel jump straight past the edge band)
   } else if (bz.state === 'count') {
     bz.t -= dt;
     const n = Math.ceil(bz.t);
@@ -1246,6 +1268,6 @@ setAtmosphere(atm.name, true);
 enterRoom('world');
 frame();
 // gameplay modules hook into G after the world exists
-const mods = await Promise.allSettled([import('./fishing.js'), import('./cafe.js'), import('./quests.js'), import('./shop.js')]);
+const mods = await Promise.allSettled([import('./fishing.js'), import('./cafe.js'), import('./quests.js'), import('./shop.js'), import('./villagers.js')]);
 mods.forEach(m => { if (m.status === 'rejected') console.error(m.reason); else if (m.value && m.value.init) { try { m.value.init(); } catch (err) { console.error(err); } } });
 ui.ready();

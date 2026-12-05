@@ -11,15 +11,9 @@ const TREE = { x: 0, z: -6 }, POND = { x: 11, z: 7, r: 3.2 }, BLITZ = { x: -84, 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ------------------------------------------------------------------ NPC routines
+// (the main cast's activities + day/night schedules are in villagers.js)
 const ROUTINES = {
-  'Holly': ['warm', 'sit', 'tree', 'wander'],
-  'Nova': ['sit', 'warm', 'wander'],
-  'Jingle': ['tree', 'tree', 'wander', 'warm'],
-  'Pip': ['skate', 'wander', 'tree'],
   'Skipper': ['fish', 'fish', 'wander'],
-  'Drift': ['fish', 'wander'],
-  'Tundra': ['watch', 'watch', 'wander'],
-  'Pebbles': ['watch', 'wander'],
   'Juniper': ['pondside']
 };
 const ROUTINE_LINES = {
@@ -128,12 +122,12 @@ function pose(e, dt, t) {
 // ------------------------------------------------------------------ quests
 export const QUESTS = [
   {
-    id: 'keeper', name: 'Cocoa for the Keeper', giver: 'Keeper Barnacle', icon: '☕', reward: 60,
+    id: 'keeper', name: 'Cocoa for the Keeper', giver: 'Captain Barnacle', icon: '☕', reward: 60,
     blurb: 'The Lighthouse Keeper\'s cocoa went cold hours ago.',
     steps: [
-      { talk: 'Keeper Barnacle', text: 'Talk to Keeper Barnacle at the lighthouse', lines: ['Ahoy there, little one.', 'My cocoa froze solid while I trimmed the lamp…', 'Could you fetch me a Hot Cocoa with marshmallows from the café? Hurry, before it cools!'] },
+      { talk: 'Captain Barnacle', text: 'Talk to Captain Barnacle, the Lighthouse Keeper, on the pier', lines: ['Ahoy there, little one.', 'My cocoa froze solid while I trimmed the lamp…', 'Could you fetch me a Hot Cocoa with marshmallows from the café? Hurry, before it cools!'] },
       { text: 'Brew a 🍫 Hot Cocoa + ☁️ Marshmallows to go at the Cocoa Café', check: () => G.carry && G.carry.kind === 'cocoa' && G.carry.recipe.tops.includes('marsh') },
-      { talk: 'Keeper Barnacle', text: 'Deliver it to the Keeper while it\'s still hot!', need: () => G.carry && G.carry.kind === 'cocoa' && G.carry.recipe.tops.includes('marsh'), failLine: 'Hmm, no cocoa? Brew one with marshmallows at the café, quick as you can!', regress: 1, lines: ['*sip* … Oh, that\'s the stuff! ☕', 'Warm as a lighthouse lamp. Thank you, friend!'], onDone: () => G.dropCarry && G.dropCarry() }
+      { talk: 'Captain Barnacle', text: 'Deliver it to the Keeper while it\'s still hot!', need: () => G.carry && G.carry.kind === 'cocoa' && G.carry.recipe.tops.includes('marsh'), failLine: 'Hmm, no cocoa? Brew one with marshmallows at the café, quick as you can!', regress: 1, lines: ['*sip* … Oh, that\'s the stuff! ☕', 'Warm as a lighthouse lamp. Thank you, friend!'], onDone: () => G.dropCarry && G.dropCarry() }
     ]
   },
   {
@@ -346,13 +340,14 @@ function addSeats(ctx) {
   if (ctx.id === 'lodge') {
     (ctx.chairs || []).forEach(c => {
       const seat = { x: c.x, z: c.z, ry: c.ry };
-      ctx.interactables.push({ x: c.x, z: c.z, r: 1.6, label: c.rocking ? 'Rock in the rocking chair' : 'Sink into the armchair', fn: () => sitAt(seat, c.rocking), when: () => G.player.action !== 'sit' });
+      ctx.interactables.push({ x: c.x, z: c.z, r: 1.6, label: c.rocking ? 'Rock in the rocking chair' : 'Sink into the armchair', fn: () => sitAt(seat, c.rocking), when: () => G.player.action !== 'sit' && !G.npcs.some(n => n.seatRef === c && n.action === 'sit') });
     });
   }
   // quest givers / NPC chats
   const npcTalk = n => {
     ctx.interactables.push({
       get x() { return n.x; }, get z() { return n.z; }, get y() { return n.y; }, r: 2.3, h: 2.9 * ((n.def && n.def.scale) || 1),
+      when: () => G.npcs.includes(n), // villagers who went indoors can't be talked to outside
       get label() { const q = questFor(n); return q ? `Talk to ${n.name}` : `Chat with ${n.name}`; },
       fn: () => { const q = questFor(n); if (q) talkTo(n, q); else { n.questHold = 3; n.rotY = Math.atan2(G.player.x - n.x, G.player.z - n.z); G.act(n, 'wave'); G.say(n, n.lines.length ? n.lines[Math.floor(Math.random() * n.lines.length)] : 'Hi there!'); } }
     });
