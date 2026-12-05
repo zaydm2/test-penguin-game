@@ -18,7 +18,7 @@ import { initUI } from './ui.js';
 const SAVE_KEY = 'test-penguin-game-save';
 const save = Object.assign({
   name: '', colorIdx: 0, hat: 'santa', scarf: 'red', puff: 'blue',
-  coins: 0, gifts: [], quality: 'high', music: true, sfx: true
+  coins: 0, gifts: [], quality: 'high', music: true, sfx: true, parkourBest: 0, blitzBest: 0
 }, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
 const TOTAL_GIFTS = Object.values(ROOMS).reduce((s, r) => s + r.gifts.length, 0);
@@ -101,7 +101,9 @@ function makeEntity(def, isPlayer = false) {
     isMoving: false, walkPhase: 0, action: null, actionTimer: 0, seed: Math.random() * 10,
     chat: '', chatT: 0, emote: '', emoteT: 0, stepT: 0,
     home: { x: def.x, z: def.z }, lines: def.lines || [], thrower: !!def.thrower, stay: !!def.stay,
-    aiT: 1 + Math.random() * 3, throwT: 3 + Math.random() * 4
+    aiT: 1 + Math.random() * 3, throwT: 3 + Math.random() * 4,
+    // vertical motion (jumping / platforms)
+    y: 0, vy: 0, onGround: true, supportY: 0, lastGroundY: 0, plat: null, coyote: 0, petY: 0
   };
   e.P = createPenguin(e);
   e.puffMesh = createPuff(e.puff);
@@ -143,6 +145,8 @@ function buildRoom(id) {
   const def = ROOMS[id];
   const ctx = { id, def, group: new THREE.Group(), colliders: [], updaters: [], exits: [] };
   def.build(ctx);
+  ctx.platforms = ctx.platforms || [];
+  ctx.targets = ctx.targets || (ctx.target ? [ctx.target] : []);
   ctx.timed = [];
   ctx.group.traverse(o => { if (o.isPoints && o.material.uniforms && o.material.uniforms.time) ctx.timed.push(o.material); });
   built[id] = ctx;
@@ -153,16 +157,16 @@ const giftGlowMat = new THREE.SpriteMaterial({ map: softDot(), color: new THREE.
 function spawnGifts(ctx) {
   giftObjs.forEach(g => g.mesh.parent && g.mesh.parent.remove(g.mesh));
   giftObjs.length = 0;
-  ctx.def.gifts.forEach(([x, z], i) => {
+  ctx.def.gifts.forEach(([x, z, y = 0], i) => {
     const id = `${ctx.id}-${i}`;
     if (save.gifts.includes(id)) return;
     const m = new THREE.Group();
     const box = giftBox(0.6, '#ffcf3a', '#c8102e');
     m.add(box);
     const glow = new THREE.Sprite(giftGlowMat); glow.scale.setScalar(1.6); glow.position.y = 0.3; m.add(glow);
-    m.position.set(x, 0.3, z);
+    m.position.set(x, y + 0.3, z);
     ctx.group.add(m);
-    giftObjs.push({ id, mesh: m, x, z, ph: i * 2 });
+    giftObjs.push({ id, mesh: m, x, y, z, ph: i * 2 });
   });
 }
 
@@ -211,18 +215,22 @@ function enterRoom(id, spawn) {
 
   const sp = spawn || ctx.def.spawn;
   player.x = sp[0]; player.z = sp[1]; player.vx = player.vz = 0; player.target = null; player.action = null;
-  player.rotY = Math.atan2(-player.x, -player.z - 2);
+  placeOnSupport(player);
+  player.rotY = ctx.def.void ? Math.PI : Math.atan2(-player.x, -player.z - 2);
   ctx.group.add(player.P.root, player.puffMesh);
   player.puffPos.set(player.x - 1, 0, player.z + 1);
+  player.petY = player.y;
+  resetMinigames();
   labels.appendChild(player.tag);
 
   npcs = ctx.def.npcs.map(d => makeEntity(d));
-  npcs.forEach(n => { ctx.group.add(n.P.root, n.puffMesh); labels.appendChild(n.tag); n.puffPos.set(n.x - 1, 0, n.z + 1); });
+  npcs.forEach(n => { placeOnSupport(n); n.petY = n.y; ctx.group.add(n.P.root, n.puffMesh); labels.appendChild(n.tag); n.puffPos.set(n.x - 1, 0, n.z + 1); });
 
   spawnGifts(ctx);
   // point the camera roughly from the spawn toward the room center
   camYaw = Math.atan2(player.x - (ctx.def.bounds.x || 0), player.z - (ctx.def.bounds.z || 0));
-  if (ctx.def.interior) camYaw = 0;
+  if (ctx.def.interior || ctx.def.void) camYaw = 0;
+  camFollowY = player.y;
   camDist = ctx.def.interior ? 12 : 13;
   snapCamera = true;
   ui.setRoom && ui.setRoom(id);
@@ -252,7 +260,7 @@ function throwSnowball(from, tx, ty, tz) {
   const mesh = new THREE.Mesh(sbGeo, sbMat);
   mesh.castShadow = true;
   current.group.add(mesh);
-  snowballs.push({ mesh, owner: from, sx, sy: 2.0, sz, tx, ty, tz, t: 0, dur: 0.35 + dist * 0.045, arc: 1 + dist * 0.12 });
+  snowballs.push({ mesh, owner: from, sx, sy: from.y + 2.0, sz, tx, ty, tz, t: 0, dur: 0.35 + dist * 0.045, arc: 1 + dist * 0.12 });
   from.rotY = Math.atan2(tx - from.x, tz - from.z);
   act(from, 'throw', 0.45);
   Audio.sfx('whoosh');
@@ -266,20 +274,16 @@ function updateSnowballs(dt) {
       THREE.MathUtils.lerp(s.sx, s.tx, k),
       THREE.MathUtils.lerp(s.sy, s.ty, k) + Math.sin(k * Math.PI) * s.arc,
       THREE.MathUtils.lerp(s.sz, s.tz, k));
-    // target board in the forts
-    const tg = current.target;
-    let hitTarget = tg && s.mesh.position.distanceTo(tg.pos) < tg.r;
-    if (k >= 1 || hitTarget) {
+    // targets (the board in the forts + Snowball Blitz pop-ups)
+    const tg = current.targets.find(o => targetLive(o) && s.mesh.position.distanceTo(o.pos) < o.r);
+    if (k >= 1 || tg) {
       const p = s.mesh.position;
       bursts.emit(p, { count: 18, color: 0xffffff, speed: 2.2, up: 2.5, life: 0.8 });
       Audio.sfx('splat');
-      if (hitTarget) {
-        tg.wobble = 0.25;
-        if (s.owner === player) { addCoins(5); bursts.emit(p, { count: 16, colors: [0xffd24a, 0xff4d6d, 0x4dd2ff], speed: 3, up: 4, life: 1.2, glow: true }); toast('🎯 Bullseye! +5 coins'); }
-      }
+      if (tg) onTargetHit(tg, s.owner, p);
       [player, ...npcs].forEach(e => {
         if (e === s.owner) return;
-        if (Math.hypot(e.x - p.x, e.z - p.z) < 0.9 && p.y < 2.6) {
+        if (Math.hypot(e.x - p.x, e.z - p.z) < 0.9 && p.y - e.y < 2.6 && p.y - e.y > -0.6) {
           emote(e, ['😵', '😆', '❄️', '😤'][Math.floor(Math.random() * 4)]);
           if (!e.isPlayer && s.owner === player) {
             setTimeout(() => { if (npcs.includes(e)) { say(e, ['Hey! ❄️', 'Oh it\'s ON!', 'Snowball fight!!', 'Haha, got me!'][Math.floor(Math.random() * 4)]); throwSnowball(e, player.x, 0.8, player.z); } }, 500);
@@ -290,6 +294,34 @@ function updateSnowballs(dt) {
       snowballs.splice(i, 1);
     }
   }
+}
+
+function targetLive(tg) { return tg.kind !== 'pop' || (tg.up > 0.55 && tg.life > 0); }
+function onTargetHit(tg, owner, p) {
+  tg.wobble = 0.25;
+  if (owner !== player) return;
+  const sparkle = () => bursts.emit(p, { count: 16, colors: tg.gold ? [0xffd24a, 0xfff0a0, 0xffffff] : [0xffd24a, 0xff4d6d, 0x4dd2ff], speed: 3, up: 4, life: 1.2, glow: true });
+  if (bz.state === 'run') {
+    const pts = tg.kind === 'pop' ? (tg.gold ? 3 : 1) : 1;
+    bz.score += pts;
+    if (tg.kind === 'pop') tg.life = 0;
+    sparkle(); Audio.sfx('hit');
+    floatText(p, '+' + pts, tg.gold);
+  } else if (tg.kind !== 'pop') {
+    addCoins(5); sparkle(); toast('🎯 Bullseye! +5 coins');
+  }
+}
+// little "+1" numbers that float up from a hit
+function floatText(p, text, gold) {
+  const d = document.createElement('div');
+  d.className = 'bubble emote';
+  d.style.cssText = `animation:none;transform:translate(-50%,-100%);font-size:20px;padding:2px 10px;border-radius:12px;background:${gold ? '#ffd55a' : '#fff'};transition:transform .9s ease-out, opacity .9s;`;
+  d.textContent = text;
+  const s = toScreen(p.x, p.y, p.z);
+  d.style.left = s.x + 'px'; d.style.top = s.y + 'px';
+  labels.appendChild(d);
+  requestAnimationFrame(() => { d.style.transform = 'translate(-50%, -160%)'; d.style.opacity = '0'; });
+  setTimeout(() => d.remove(), 950);
 }
 
 // ------------------------------------------------------------------ coins / gifts / toasts
@@ -335,6 +367,7 @@ const mouse = new THREE.Vector2(0, 0);
 let drag = null;
 const raycaster = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let jumpBuffer = 0, throwCooldown = 0;
 
 function uiFocused() { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
 addEventListener('keydown', e => {
@@ -347,6 +380,12 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') { ui.closeAll && ui.closeAll(); document.activeElement.blur(); return; }
   if (uiFocused()) return;
   keys[e.code] = true;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+    if (!e.repeat) jumpBuffer = 0.15;
+  }
+  if (e.code === 'KeyR' && current && current.parkour) restartParkour();
   if (e.code === 'KeyT') throwAtMouse();
   if (e.code === 'Digit1') act(player, 'wave');
   if (e.code === 'Digit2') act(player, 'dance');
@@ -380,6 +419,7 @@ canvas.addEventListener('pointerup', e => {
   canvas.classList.remove('dragging');
   if (drag && !drag.moved && drag.button === 0) {
     if (aiming) { throwAtMouse(); setAiming(false); }
+    else if (bz.state === 'run') throwAtMouse();
     else {
       const p = pickGround();
       if (p) { player.target = { x: p.x, z: p.z }; if (player.action !== 'throw') player.action = null; spawnClickRing(p); }
@@ -390,6 +430,7 @@ canvas.addEventListener('pointerup', e => {
 canvas.addEventListener('wheel', e => { camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.01, 5, current && current.def.interior ? 16 : 24); }, { passive: true });
 
 function pickGround() {
+  groundPlane.constant = -player.lastGroundY;
   raycaster.setFromCamera(mouse, camera);
   const p = new THREE.Vector3();
   return raycaster.ray.intersectPlane(groundPlane, p) ? p : null;
@@ -397,9 +438,12 @@ function pickGround() {
 function throwAtMouse() {
   if (!current) return;
   raycaster.setFromCamera(mouse, camera);
-  let tx, ty = 0.1, tz;
-  if (current.target) {
-    const hits = raycaster.intersectObject(current.target.mesh, true);
+  if (throwCooldown > 0) return;
+  throwCooldown = 0.22;
+  let tx, ty = player.lastGroundY + 0.1, tz;
+  const live = current.targets.filter(targetLive).map(o => o.mesh);
+  if (live.length) {
+    const hits = raycaster.intersectObjects(live, true);
     if (hits.length) { tx = hits[0].point.x; ty = hits[0].point.y; tz = hits[0].point.z; }
   }
   if (tx === undefined) {
@@ -409,7 +453,8 @@ function throwAtMouse() {
   }
   // limit range
   const dx = tx - player.x, dz = tz - player.z, d = Math.hypot(dx, dz);
-  if (d > 16) { tx = player.x + dx / d * 16; tz = player.z + dz / d * 16; ty = 0.1; }
+  const R = bz.state === 'run' ? 19 : 16;
+  if (d > R) { tx = player.x + dx / d * R; tz = player.z + dz / d * R; ty = player.lastGroundY + 0.1; }
   throwSnowball(player, tx, ty, tz);
 }
 function setAiming(on) {
@@ -425,23 +470,27 @@ let clickRingT = 0;
 function spawnClickRing(p) { clickRing.position.set(p.x, 0.06, p.z); clickRingT = 0.5; scene.add(clickRing); }
 
 // ------------------------------------------------------------------ movement & collisions
-function resolveCollisions(e) {
-  for (const c of current.colliders) {
-    if (c.type === 'box') {
-      const cos = Math.cos(c.rot), sin = Math.sin(c.rot);
-      let lx = (e.x - c.x) * cos - (e.z - c.z) * sin;
-      let lz = (e.x - c.x) * sin + (e.z - c.z) * cos;
-      const r = 0.55;
-      if (Math.abs(lx) < c.hw + r && Math.abs(lz) < c.hd + r) {
-        const px = c.hw + r - Math.abs(lx), pz = c.hd + r - Math.abs(lz);
-        if (px < pz) lx = Math.sign(lx) * (c.hw + r); else lz = Math.sign(lz) * (c.hd + r);
-        e.x = c.x + lx * cos + lz * sin;
-        e.z = c.z - lx * sin + lz * cos;
-      }
-    } else {
-      const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz), min = c.r + 0.55;
-      if (d < min && d > 0.0001) { e.x = c.x + dx / d * min; e.z = c.z + dz / d * min; }
+function pushOut(e, c, r) {
+  if (c.type === 'box') {
+    const cos = Math.cos(c.rot || 0), sin = Math.sin(c.rot || 0);
+    let lx = (e.x - c.x) * cos - (e.z - c.z) * sin;
+    let lz = (e.x - c.x) * sin + (e.z - c.z) * cos;
+    if (Math.abs(lx) < c.hw + r && Math.abs(lz) < c.hd + r) {
+      const px = c.hw + r - Math.abs(lx), pz = c.hd + r - Math.abs(lz);
+      if (px < pz) lx = Math.sign(lx) * (c.hw + r); else lz = Math.sign(lz) * (c.hd + r);
+      e.x = c.x + lx * cos + lz * sin;
+      e.z = c.z - lx * sin + lz * cos;
     }
+  } else {
+    const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz), min = c.r + r;
+    if (d < min && d > 0.0001) { e.x = c.x + dx / d * min; e.z = c.z + dz / d * min; }
+  }
+}
+function resolveCollisions(e) {
+  for (const c of current.colliders) pushOut(e, c, 0.55);
+  // the sides of platforms that are taller than a small step act as walls
+  for (const p of current.platforms) {
+    if (p.top > e.y + STEP && p.bottom < e.y + 1.4) pushOut(e, p, 0.38);
   }
   const b = current.def.bounds;
   if (b.type === 'circle') {
@@ -453,14 +502,69 @@ function resolveCollisions(e) {
   }
 }
 
+// ------------------------------------------------------------------ platforms & jumping
+const GRAVITY = 24, JUMP_V = 8.4, STEP = 0.35, EDGE_GRACE = 0.22;
+function inPlat(p, x, z, pad) {
+  if (p.type === 'cyl') return Math.hypot(x - p.x, z - p.z) < p.r + pad;
+  const cos = Math.cos(p.rot || 0), sin = Math.sin(p.rot || 0);
+  const lx = (x - p.x) * cos - (z - p.z) * sin, lz = (x - p.x) * sin + (z - p.z) * cos;
+  return Math.abs(lx) < p.hw + pad && Math.abs(lz) < p.hd + pad;
+}
+// highest surface under (x, z) that an entity at height fromY can stand on
+function supportAt(x, z, fromY) {
+  let y = current.def.void ? -Infinity : 0, plat = null;
+  for (const p of current.platforms) {
+    if (p.top <= fromY + STEP && p.top > y && inPlat(p, x, z, EDGE_GRACE)) { y = p.top; plat = p; }
+  }
+  return { y, plat };
+}
+function placeOnSupport(e, y = 100) {
+  const s = supportAt(e.x, e.z, y);
+  e.y = isFinite(s.y) ? s.y : 0; e.vy = 0; e.onGround = true; e.plat = s.plat;
+  e.supportY = e.lastGroundY = e.y;
+}
+function updateVertical(e, dt) {
+  // ride along with moving platforms
+  if (e.onGround && e.plat && e.plat.dx !== undefined) { e.x += e.plat.dx; e.z += e.plat.dz; resolveCollisions(e); }
+  if (e.onGround) e.coyote = 0.12; else e.coyote -= dt;
+  jumpBuffer -= dt;
+  if (jumpBuffer > 0 && e.coyote > 0 && e.vy <= 0.5) {
+    e.vy = JUMP_V; e.onGround = false; e.coyote = 0; jumpBuffer = 0; e.plat = null;
+    if (e.action !== 'throw') e.action = null;
+    Audio.sfx('jump');
+  }
+  const prevY = e.y;
+  e.vy = Math.max(e.vy - GRAVITY * dt, -30);
+  e.y += e.vy * dt;
+  const s = supportAt(e.x, e.z, prevY);
+  e.supportY = s.y;
+  if (e.y <= s.y) {
+    e.y = s.y;
+    if (s.plat && s.plat.bounce) {
+      e.vy = s.plat.bounce; e.onGround = false; e.plat = null; e.coyote = 0;
+      s.plat.squish = 1;
+      Audio.sfx('boing');
+      bursts.emit(new THREE.Vector3(e.x, s.y + 0.2, e.z), { count: 14, colors: [0xff7ab8, 0xffffff, 0xffd24a], speed: 2.5, up: 2, life: 0.7, glow: true });
+    } else {
+      if (!e.onGround && e.vy < -6) {
+        Audio.sfx('land');
+        bursts.emit(new THREE.Vector3(e.x, s.y + 0.1, e.z), { count: 10, color: 0xffffff, speed: 1.6, up: 1.2, life: 0.6 });
+      }
+      e.vy = 0; e.onGround = true; e.plat = s.plat; e.lastGroundY = s.y;
+    }
+  } else if (e.y > s.y + 0.04) {
+    e.onGround = false; e.plat = null;
+  }
+}
+
 function onIce(e) {
-  return currentId === 'town' && Math.hypot(e.x - 11, e.z - 7) < 3.8;
+  return currentId === 'town' && e.y < 0.1 && Math.hypot(e.x - 11, e.z - 7) < 3.8;
 }
 
 function moveEntity(e, dt, wantX, wantZ, speed) {
   const len = Math.hypot(wantX, wantZ);
   const ice = onIce(e);
-  const accel = ice ? 1.6 : 14;
+  const accel = ice && e.onGround ? 1.6 : e.onGround ? 14 : 7;
   const tvx = len > 0 ? wantX / len * speed : 0, tvz = len > 0 ? wantZ / len * speed : 0;
   e.vx += (tvx - e.vx) * Math.min(1, accel * dt);
   e.vz += (tvz - e.vz) * Math.min(1, accel * dt);
@@ -481,7 +585,7 @@ function moveEntity(e, dt, wantX, wantZ, speed) {
   if (e.isMoving) {
     e.walkPhase += dt * 13 * Math.min(1.2, sp / 5);
     if (e.action && e.action !== 'throw') e.action = null;
-    if (e.isPlayer && !e.sliding) {
+    if (e.isPlayer && !e.sliding && e.onGround) {
       e.stepT -= dt;
       if (e.stepT <= 0) { Audio.sfx('step'); e.stepT = 0.24; }
     }
@@ -510,11 +614,13 @@ function updatePlayer(dt) {
     if (Math.hypot(wx, wz) < 0.25) { player.target = null; wx = wz = 0; }
   }
   moveEntity(player, dt, wx, wz, 5.6);
+  updateVertical(player, dt);
+  if (current.def.void && player.y < -14) respawnFromFall();
 
   // exits
   if (!travelling) {
     for (const ex of current.exits) {
-      if (Math.hypot(player.x - ex.x, player.z - ex.z) < 1.1) {
+      if (Math.hypot(player.x - ex.x, player.z - ex.z) < 1.1 && Math.abs(player.y - (ex.y || 0)) < 1) {
         let spawn = ex.spawn;
         if (!spawn && ex.target === 'town') { const d = built.town ? built.town.cafeDoor : null; spawn = d ? [d.x + 0.6, d.z + 1.4] : null; }
         travel(ex.target, spawn);
@@ -525,7 +631,7 @@ function updatePlayer(dt) {
   // gifts
   for (let i = giftObjs.length - 1; i >= 0; i--) {
     const g = giftObjs[i];
-    if (Math.hypot(player.x - g.x, player.z - g.z) < 1.2) collectGift(g, i);
+    if (Math.hypot(player.x - g.x, player.z - g.z) < 1.2 && Math.abs(player.y - g.y) < 1.6) collectGift(g, i);
   }
 }
 
@@ -597,12 +703,21 @@ function clearBubble(e) { if (e.bubble) { e.bubble.remove(); e.bubble = null; e.
 function updateEntityVisual(e, dt, t) {
   if (e.actionTimer > 0) { e.actionTimer -= dt; if (e.actionTimer <= 0) e.action = null; }
   e.chatT -= dt; e.emoteT -= dt;
-  const groundY = currentId === 'iceberg' && current.berg ? -(e.x * current.berg.rotation.z) : 0;
+  const tiltY = currentId === 'iceberg' && current.berg ? -(e.x * current.berg.rotation.z) : 0;
+  const groundY = tiltY + e.y;
   e.P.root.position.set(e.x, groundY, e.z);
   e.P.root.rotation.y = e.rotY;
   // sliding pose on ice: lean forward, flippers out
   animatePenguin(e.P, e, dt, t);
   if (e.sliding) { e.P.bodyPivot.rotation.x = 0.35; e.P.flippers[0].rotation.z = -1.2; e.P.flippers[1].rotation.z = 1.2; }
+  // airborne pose: flippers flung out, a little stretch going up and tuck coming down
+  if (!e.onGround) {
+    const up = THREE.MathUtils.clamp(e.vy / 9, -1, 1);
+    e.P.flippers[0].rotation.z = -1.25 - up * 0.35; e.P.flippers[1].rotation.z = 1.25 + up * 0.35;
+    e.P.bodyPivot.rotation.x = 0.12 - up * 0.1;
+    e.P.bodyPivot.scale.set(1 - up * 0.05, 1 + up * 0.08, 1 - up * 0.05);
+  } else e.P.bodyPivot.scale.set(1, 1, 1);
+  e.petY += (e.y - e.petY) * Math.min(1, dt * (e.onGround ? 6 : 3));
 
   // pet follows with springy hops
   if (e.puff !== 'none') {
@@ -612,16 +727,17 @@ function updateEntityVisual(e, dt, t) {
     e.puffPos.x += dx * Math.min(1, dt * 4); e.puffPos.z += dz * Math.min(1, dt * 4);
     e.puffHop = d > 0.2 ? e.puffHop + dt * 11 : e.puffHop * 0.9;
     const hop = Math.abs(Math.sin(e.puffHop)) * 0.35;
-    e.puffMesh.position.set(e.puffPos.x, groundY + hop + (e.action === 'dance' ? Math.abs(Math.sin(t * 8)) * 0.3 : 0), e.puffPos.z);
+    e.puffMesh.position.set(e.puffPos.x, tiltY + e.petY + hop + (e.action === 'dance' ? Math.abs(Math.sin(t * 8)) * 0.3 : 0), e.puffPos.z);
     const look = Math.atan2(e.x - e.puffPos.x, e.z - e.puffPos.z);
     e.puffMesh.rotation.y = look;
-    const squash = 1 - Math.max(0, 0.12 - hop) * 1.2;
+    const squash = 1 - Math.max(0, 0.08 - hop) * 0.8;
     e.puffMesh.scale.set(2 - squash, squash, 2 - squash);
   }
 
   // labels
   const nameP = toScreen(e.x, groundY - 0.1, e.z);
-  e.tag.style.display = nameP.vis ? '' : 'none';
+  const far = !e.isPlayer && camera.position.distanceTo(e.P.root.position) > 40;
+  e.tag.style.display = nameP.vis && !far ? '' : 'none';
   e.tag.style.transform = `translate(${nameP.x}px, ${nameP.y + 6}px) translate(-50%, 0)`;
   e.tag.style.left = '0'; e.tag.style.top = '0';
   let kind = e.chatT > 0 ? 'chat' : e.emoteT > 0 ? 'emote' : null;
@@ -638,17 +754,22 @@ function updateEntityVisual(e, dt, t) {
     const hatH = e.hat === 'elf' || e.hat === 'antlers' ? 3.0 : 2.75;
     const bp = toScreen(e.x, groundY + hatH, e.z);
     e.bubble.style.left = bp.x + 'px'; e.bubble.style.top = bp.y + 'px';
-    e.bubble.style.display = bp.vis ? '' : 'none';
+    e.bubble.style.display = bp.vis && !far ? '' : 'none';
   }
 }
 
 // ------------------------------------------------------------------ camera
 const camTarget = new THREE.Vector3();
+let camFollowY = 0, focusOverride = null;
 function updateCamera(dt) {
   const def = current.def;
   if (def.interior) camYaw = THREE.MathUtils.clamp(camYaw, -0.95, 0.95);
   const pitch = def.interior ? Math.max(camPitch, 0.45) : camPitch;
-  const goal = new THREE.Vector3(player.x, 1.3, player.z);
+  // follow height softly so jumps don't shake the view, but keep up with long falls / climbs
+  const fy = player.onGround ? player.y : THREE.MathUtils.clamp(camFollowY, player.y - 2.5, player.y + 1);
+  camFollowY += (fy - camFollowY) * Math.min(1, dt * (player.onGround ? 5 : 2));
+  if (snapCamera) camFollowY = player.y;
+  const goal = focusOverride ? focusOverride.clone() : new THREE.Vector3(player.x, 1.3 + camFollowY, player.z);
   if (snapCamera) camTarget.copy(goal); else camTarget.lerp(goal, Math.min(1, dt * 6));
   const pos = new THREE.Vector3(
     camTarget.x + Math.sin(camYaw) * Math.cos(pitch) * camDist,
@@ -661,9 +782,179 @@ function updateCamera(dt) {
 
   // keep the sun's shadow box centred on the player
   const dir = sun.userData.dir || SUN_DUSK;
-  sun.target.position.set(player.x, 0, player.z);
-  sun.position.set(player.x + dir.x * 50, dir.y * 50, player.z + dir.z * 50);
+  sun.target.position.set(player.x, camFollowY, player.z);
+  sun.position.set(player.x + dir.x * 50, camFollowY + dir.y * 50, player.z + dir.z * 50);
   if (def.interior) sun.position.set(player.x + dir.x * 30, 30, player.z + dir.z * 30);
+}
+
+// ------------------------------------------------------------------ minigames
+const hud = document.getElementById('mg-hud');
+const hudTitle = hud.querySelector('.mg-title'), hudMain = hud.querySelector('.mg-main'), hudSub = hud.querySelector('.mg-sub');
+function showHUD(title, main, sub = '', gold = false) {
+  hud.classList.remove('hidden');
+  if (hudTitle.textContent !== title) hudTitle.textContent = title;
+  if (hudMain.textContent !== main) hudMain.textContent = main;
+  if (hudSub.textContent !== sub) hudSub.textContent = sub;
+  hudMain.classList.toggle('gold', gold);
+}
+const hideHUD = () => hud.classList.add('hidden');
+const fmtTime = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+
+// soft round shadow under the player while in the air, so landings are easy to judge
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({ color: 0x0a1030, transparent: true, opacity: 0.4, depthWrite: false, alphaMap: softDot() }));
+blob.rotation.x = -Math.PI / 2; blob.renderOrder = 2;
+scene.add(blob);
+function updateBlob() {
+  const h = player.y - player.supportY;
+  blob.visible = !player.onGround && isFinite(player.supportY) && h > 0.15 && !current.def.interior;
+  if (!blob.visible) return;
+  blob.position.set(player.x, player.supportY + 0.05, player.z);
+  blob.scale.setScalar(THREE.MathUtils.clamp(1.1 - h * 0.08, 0.45, 1.1));
+  blob.material.opacity = THREE.MathUtils.clamp(0.5 - h * 0.04, 0.15, 0.5);
+}
+
+// ---- Frosty Peaks parkour ----
+const pk = { state: 'idle', t: 0, cp: -1, falls: 0, doneT: 0 };
+function respawnPoint() {
+  const c = current.parkour;
+  if (c && pk.state === 'run' && pk.cp >= 0) { const p = c.checkpoints[pk.cp]; return [p.x, p.z + 0.8]; }
+  return current.def.spawn;
+}
+function respawnFromFall() {
+  const [x, z] = respawnPoint();
+  player.x = x; player.z = z; player.vx = player.vz = 0; player.target = null;
+  placeOnSupport(player);
+  player.rotY = Math.PI;
+  player.puffPos.set(x + 0.8, 0, z + 1.2); player.petY = player.y;
+  snapCamera = true; camYaw = 0;
+  pk.falls++;
+  Audio.sfx('fall');
+  emote(player, ['😵', '😅', '🙈', '❄️'][pk.falls % 4]);
+  bursts.emit(new THREE.Vector3(x, player.y + 1, z), { count: 24, colors: [0xffffff, 0x9fdcff], speed: 2.5, up: 2, life: 0.9, glow: true });
+}
+function restartParkour() {
+  pk.state = 'idle'; pk.t = 0; pk.cp = -1; pk.falls = 0;
+  if (current.parkour) current.parkour.checkpoints.forEach(c => c.setLit(false));
+  const [x, z] = current.def.spawn;
+  player.x = x; player.z = z; player.vx = player.vz = 0; player.target = null;
+  placeOnSupport(player); player.rotY = Math.PI; player.petY = player.y;
+  player.puffPos.set(x + 0.8, 0, z + 1.2);
+  snapCamera = true; camYaw = 0;
+  Audio.sfx('pop');
+}
+function updateParkour(dt) {
+  const c = current.parkour;
+  const best = save.parkourBest;
+  const bestTxt = best ? `Best ${fmtTime(best)}` : 'No best time yet';
+  if (pk.state === 'idle') {
+    showHUD('🏔️ Frosty Peaks', 'Ready?', `Cross the start line to begin · ${bestTxt}`);
+    if (player.z < c.startZ) {
+      pk.state = 'run'; pk.t = 0; pk.cp = -1; pk.falls = 0;
+      Audio.sfx('go'); toast('🏁 Go go go! Space to jump');
+    }
+  } else if (pk.state === 'run') {
+    pk.t += dt;
+    c.checkpoints.forEach((cp, i) => {
+      if (i > pk.cp && player.onGround && Math.hypot(player.x - cp.x, player.z - cp.z) < cp.r && Math.abs(player.y - cp.y) < 1) {
+        pk.cp = i; cp.setLit(true);
+        Audio.sfx('checkpoint'); toast(`🚩 Checkpoint ${i + 1}!`);
+        bursts.emit(new THREE.Vector3(cp.x, cp.y + 2.5, cp.z), { count: 30, colors: [0x4dff9e, 0xffffff, 0xffd24a], speed: 3, up: 3, life: 1.2, glow: true });
+      }
+    });
+    showHUD('🏔️ Frosty Peaks', fmtTime(pk.t), `🚩 ${pk.cp + 1}/${c.checkpoints.length} · ${bestTxt}${pk.falls ? ` · ${pk.falls} oops` : ''}`);
+    const f = c.finish;
+    if (player.onGround && Math.hypot(player.x - f.x, player.z - f.z) < f.r && Math.abs(player.y - f.y) < 1) {
+      pk.state = 'done'; pk.doneT = 0;
+      const newBest = !best || pk.t < best;
+      if (newBest) { save.parkourBest = Math.round(pk.t * 10) / 10; persist(); }
+      const coins = 40 + (newBest ? 25 : 0);
+      addCoins(coins);
+      Audio.sfx('fanfare'); act(player, 'cheer'); celebrate = 3;
+      toast(`🏆 Summit reached in ${fmtTime(pk.t)}!${newBest ? ' New best!' : ''} +${coins} coins`, true);
+      f.ring();
+    }
+  } else if (pk.state === 'done') {
+    pk.doneT += dt;
+    const nb = save.parkourBest && Math.abs(save.parkourBest - Math.round(pk.t * 10) / 10) < 0.01;
+    showHUD('🏆 You made it!', fmtTime(pk.t), nb ? '⭐ New best time! · Press R to run again' : `${bestTxt} · Press R to run again`, true);
+  }
+}
+
+// ---- Snowball Blitz (Snow Forts) ----
+const bz = { state: 'idle', t: 0, score: 0, spawnT: 0, needLeave: false, beep: 0, endT: 0 };
+function updateBlitz(dt) {
+  const b = current.blitz;
+  const pd = Math.hypot(player.x - b.pad.x, player.z - b.pad.z);
+  const onPad = pd < 1.25 && player.y < 0.5;
+  const bestTxt = `Best ${save.blitzBest || 0}`;
+  if (bz.state === 'idle') {
+    if (!onPad) bz.needLeave = false;
+    else if (!bz.needLeave) {
+      bz.state = 'count'; bz.t = 3.999; bz.beep = 5;
+      player.target = null; player.rotY = Math.PI;
+      camYaw = 0; camPitch = Math.max(camPitch, 0.42);
+      toast('🎯 Snowball Blitz! Click the pop-up targets. Gold ones are worth 3!');
+    }
+    if (bz.endT > 0) { bz.endT -= dt; showHUD('🎯 Time!', `${bz.score} hits`, `+${bz.score * 2} coins · ${bestTxt}`, true); }
+    else if (pd < 6) showHUD('🎯 Snowball Blitz', bz.needLeave ? 'Play again?' : 'Step on the ring!', bz.needLeave ? `Step off the ring and back on · ${bestTxt}` : `30 seconds of target practice · ${bestTxt}`);
+    else hideHUD();
+  } else if (bz.state === 'count') {
+    bz.t -= dt;
+    const n = Math.ceil(bz.t);
+    if (n !== bz.beep) { bz.beep = n; Audio.sfx(n > 0 ? 'beep' : 'go'); }
+    showHUD('🎯 Snowball Blitz', n > 0 ? String(n) : 'GO!', 'Click to throw', n <= 0);
+    if (bz.t <= 0) { bz.state = 'run'; bz.t = 30; bz.score = 0; bz.spawnT = 0.2; }
+  } else if (bz.state === 'run') {
+    bz.t -= dt; bz.spawnT -= dt;
+    const upCount = b.pops.filter(p => p.life > 0).length;
+    if (bz.spawnT <= 0 && upCount < 4) {
+      const down = b.pops.filter(p => p.life <= 0 && p.up < 0.1);
+      if (down.length) {
+        const p = down[Math.floor(Math.random() * down.length)];
+        p.gold = Math.random() < 0.22;
+        p.faces[0].visible = !p.gold; p.faces[1].visible = p.gold;
+        p.life = p.gold ? 1.7 : 2.4 + Math.random() * 0.6;
+        Audio.sfx('pop');
+      }
+      bz.spawnT = 0.45 + Math.random() * 0.45;
+    }
+    showHUD('🎯 Snowball Blitz', `${bz.score}`, `⏱ ${Math.ceil(bz.t)}s · ${bestTxt}`, true);
+    if (bz.t <= 0) {
+      bz.state = 'idle'; bz.needLeave = true; bz.endT = 4.5;
+      b.pops.forEach(p => { p.life = 0; });
+      const coins = bz.score * 2;
+      const newBest = bz.score > (save.blitzBest || 0);
+      if (newBest) { save.blitzBest = bz.score; persist(); }
+      if (coins) addCoins(coins);
+      Audio.sfx('fanfare');
+      toast(`🎯 Time! ${bz.score} hits${newBest ? ' · New best!' : ''} +${coins} coins`, true);
+      if (bz.score >= 15) { act(player, 'cheer'); celebrate = 2; }
+    }
+  }
+  // pop-up target motion
+  b.pops.forEach(p => {
+    if (p.life > 0) p.life -= dt;
+    const goal = p.life > 0 ? 1 : 0;
+    p.up += (goal - p.up) * Math.min(1, dt * (goal ? 10 : 7));
+    const off = (p.up - 1) * 2.6;
+    p.mesh.position.y = off + Math.sin(p.up * Math.PI) * 0.15;
+    p.pos.y = p.baseY + off;
+    p.wobble *= Math.pow(0.02, dt);
+    p.mesh.rotation.x = Math.sin(performance.now() * 0.03) * p.wobble;
+  });
+}
+
+function resetMinigames() {
+  pk.state = 'idle'; pk.t = 0; pk.cp = -1; pk.falls = 0;
+  if (current && current.parkour) current.parkour.checkpoints.forEach(c => c.setLit(false));
+  bz.state = 'idle'; bz.needLeave = false; bz.endT = 0;
+  if (current && current.blitz) current.blitz.pops.forEach(p => { p.life = 0; p.up = 0; });
+  hideHUD();
+}
+function updateMinigames(dt) {
+  if (!started) return;
+  if (current.parkour) updateParkour(dt);
+  else if (current.blitz) updateBlitz(dt);
 }
 
 // ------------------------------------------------------------------ main loop
@@ -678,9 +969,11 @@ function frame() {
   if (!current) return;
 
   if (started) updatePlayer(dt);
+  throwCooldown -= dt;
   npcs.forEach(n => updateNPC(n, dt));
   updateSnowballs(dt);
   current.updaters.forEach(fn => fn(dt, t));
+  updateMinigames(dt);
 
   // iceberg tilts toward dancing penguins
   if (current.berg) {
@@ -690,7 +983,8 @@ function frame() {
   }
 
   [player, ...npcs].forEach(e => updateEntityVisual(e, dt, t));
-  giftObjs.forEach(g => { g.mesh.rotation.y = t * 1.2; g.mesh.position.y = 0.35 + Math.sin(t * 2.5 + g.ph) * 0.15; });
+  giftObjs.forEach(g => { g.mesh.rotation.y = t * 1.2; g.mesh.position.y = g.y + 0.35 + Math.sin(t * 2.5 + g.ph) * 0.15; });
+  updateBlob();
 
   if (clickRingT > 0) {
     clickRingT -= dt;
@@ -727,7 +1021,8 @@ const api = {
     Audio.musicOn = save.music; Audio.sfxOn = save.sfx;
     Audio.init();
     setTimeout(() => { say(player, 'Hello, Snowdrift Island! 🎄'); }, 600);
-    setTimeout(() => toast('🎁 12 golden gifts are hidden around the island. Find them all!'), 1800);
+    setTimeout(() => toast(`🎁 ${TOTAL_GIFTS} golden gifts are hidden around the island. Find them all!`), 1800);
+    setTimeout(() => toast('🏔️ New: jump with Space and try the Frosty Peaks parkour!'), 4200);
   },
   applyOutfit,
   travel(id) { if (id !== currentId) travel(id); },
@@ -748,7 +1043,13 @@ function applyOutfit(changes) {
 }
 
 // handy for poking around in the browser console
-window.penguinGame = { api, player, scene, setCamera(yaw, pitch, dist) { camYaw = yaw; camPitch = pitch; camDist = dist; } };
+window.penguinGame = {
+  api, player, scene, camera,
+  setCamera(yaw, pitch, dist) { camYaw = yaw; camPitch = pitch; camDist = dist; },
+  focus(v) { focusOverride = v || null; },               // e.g. penguinGame.focus(penguinGame.player.puffMesh.position)
+  tp(x, z, y) { player.x = x; player.z = z; placeOnSupport(player, y === undefined ? 100 : y); snapCamera = true; },
+  get current() { return current; }
+};
 
 Object.assign(ui, initUI(api));
 applyQuality();

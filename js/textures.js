@@ -271,3 +271,66 @@ export function rugTexture() {
     return toTexture(c, { srgb: true });
   });
 }
+
+// Big glossy "marble" iris: dark rim, deep top fading to a bright glowing bottom,
+// swirly streaks and painted sparkles (anime / toy-figure style eyes).
+export function irisTexture(top = '#1b1450', mid = '#3b49c9', bottom = '#7fe6ff') {
+  return cached('iris' + top + mid + bottom, () => {
+    const S = 256;
+    const [c, ctx] = makeCanvas(S);
+    const cx = S / 2, cy = S / 2, R = S / 2;
+    ctx.fillStyle = '#0a0820'; ctx.fillRect(0, 0, S, S);
+    const g = ctx.createLinearGradient(0, 0, 0, S);
+    g.addColorStop(0, top); g.addColorStop(0.5, mid); g.addColorStop(1, bottom);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.94, 0, Math.PI * 2); ctx.fill();
+    // marble streaks radiating from the centre
+    for (let i = 0; i < 70; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r0 = R * (0.3 + Math.random() * 0.2), r1 = R * (0.75 + Math.random() * 0.2);
+      ctx.strokeStyle = `rgba(${180 + Math.random() * 75},${200 + Math.random() * 55},255,${0.05 + Math.random() * 0.12})`;
+      ctx.lineWidth = 1 + Math.random() * 3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.quadraticCurveTo(cx + Math.cos(a + 0.25) * (r0 + r1) / 2, cy + Math.sin(a + 0.25) * (r0 + r1) / 2, cx + Math.cos(a + 0.1) * r1, cy + Math.sin(a + 0.1) * r1);
+      ctx.stroke();
+    }
+    // inner glow at the bottom
+    const glow = ctx.createRadialGradient(cx, cy + R * 0.55, 0, cx, cy + R * 0.55, R * 0.6);
+    glow.addColorStop(0, 'rgba(200,255,255,0.65)'); glow.addColorStop(1, 'rgba(200,255,255,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, R * 0.94, 0, Math.PI * 2); ctx.fill();
+    // dark rim
+    ctx.lineWidth = R * 0.12; ctx.strokeStyle = 'rgba(8,6,30,0.85)';
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.88, 0, Math.PI * 2); ctx.stroke();
+    // pupil
+    const pg = ctx.createRadialGradient(cx, cy - R * 0.05, 0, cx, cy - R * 0.05, R * 0.42);
+    pg.addColorStop(0, '#05030f'); pg.addColorStop(0.75, '#0b0824'); pg.addColorStop(1, 'rgba(11,8,36,0)');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(cx, cy - R * 0.05, R * 0.42, 0, Math.PI * 2); ctx.fill();
+    // painted sparkles
+    const dot = (x, y, r, a) => { ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+    dot(cx + R * 0.32, cy + R * 0.42, R * 0.07, 0.8);
+    dot(cx - R * 0.35, cy + R * 0.3, R * 0.04, 0.6);
+    for (let i = 0; i < 6; i++) dot(cx + (Math.random() - 0.5) * R, cy + R * 0.2 + Math.random() * R * 0.45, 1.5 + Math.random() * 2, 0.5);
+    const t = toTexture(c, { srgb: true });
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    return t;
+  });
+}
+
+// Speckled alpha map used by the "shell" fur technique on the Snowpuffs.
+export function furAlpha() {
+  return cached('fur', () => {
+    const S = 256;
+    const [c, ctx] = makeCanvas(S);
+    const img = ctx.createImageData(S, S);
+    for (let i = 0; i < S * S; i++) {
+      const v = Math.pow(Math.random(), 1.6) * 255;
+      img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const t = toTexture(c, { repeat: 1 });
+    t.repeat.set(5, 3);
+    t.magFilter = THREE.NearestFilter;
+    return t;
+  });
+}

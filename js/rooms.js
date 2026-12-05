@@ -5,8 +5,10 @@ import {
   MAT, BULBS, snowGround, pineTree, forestRing, lightString, lampPost, christmasTree, giftBox, snowman, bench,
   candyCane, fence, cabin, pond, portal, wreath, makeBow
 } from './props.js';
-import { cobbleTexture, woodTexture, logTexture, rugTexture, knitNormal, noise2 } from './textures.js';
+import { cobbleTexture, woodTexture, logTexture, rugTexture, knitNormal, noise2, signTexture, softDot } from './textures.js';
 import { Riser, createGlitter } from './particles.js';
+import { buildPeaks } from './peaks.js';
+import * as Deco from './details.js';
 
 // ======================================================================
 // TOWN SQUARE
@@ -62,10 +64,30 @@ function buildTown(ctx) {
   forestRing(ctx, { rMin: 25, rMax: 40, count: 55, keepOut: [{ x: 21, z: 2, r: 5 }, { x: -21, z: 2, r: 5 }] });
   ctx.group.add(createGlitter(900, () => { const a = Math.random() * 6.28, r = Math.random() * 22; return [Math.cos(a) * r, 0.06, Math.sin(a) * r - 3]; }));
 
+  // set dressing
+  Deco.sleigh(ctx, -16, -3, 0.9);
+  Deco.santaMailbox(ctx, -5.6, -16.6, 0.2);
+  Deco.woodpile(ctx, -17.8, -9.6, 0.9);
+  Deco.barrel(ctx, 17.5, -7.4); Deco.barrel(ctx, 18.4, -6.5, 0.5);
+  Deco.crate(ctx, 16.6, -9.2, 0.3); Deco.crate(ctx, 16.6, -9.2, 0.9, 0.6, 1.0); Deco.crate(ctx, 15.5, -9.9, -0.2, 0.75);
+  [[7.5, -18, 1], [-8.6, -18.4, 0.9], [18.6, 4.9, 0.8], [-18.6, -7.6, 1], [3.2, 15.2, 0.85], [-12.2, 9.4, 0.8]].forEach(([x, z, k]) => Deco.berryBush(ctx, x, z, k));
+  [[19.6, -4.4, 1], [-19.6, 7, 1.2], [12.6, 15.4, 0.9], [-10.8, 15.6, 0.8], [6.5, 17.6, 0.7]].forEach(([x, z, k]) => Deco.rock(ctx, x, z, k));
+  Deco.pathLights(ctx, [[-1.9, 8.4], [0.5, 9.8], [-3.4, 10.1], [-1.3, 11.7]]);
+  Deco.footprints(ctx, [[-2, 6.4], [1.5, 7.6], [4.6, 8.6], [7, 8.4]]);
+  Deco.footprints(ctx, [[6, 0.2], [10, -0.6], [14, -0.2], [18, 1.6]]);
+  Deco.footprints(ctx, [[-6, -0.4], [-10, -1.8], [-14, -0.8], [-18, 1.4]]);
+  Deco.signpost(ctx, -2.3, 12.9, [
+    { text: '▲ Frosty Peaks', ang: Math.PI, color: '#a3176b' },
+    { text: 'Blitz & Forts', ang: 0.45, color: '#1c4f8f' },
+    { text: 'Iceberg', ang: 2.6, color: '#3d2a86' }
+  ]);
+
   portal(ctx, 20, 2, 'Snow Forts →', 0x7fe3ff);
   portal(ctx, -20, 2, '← Iceberg', 0x9f8bff);
   portal(ctx, cafe.doorPos.x, cafe.doorPos.z, 'Cocoa Café', 0xffb35c);
+  portal(ctx, -5, 12.5, 'Frosty Peaks ▲', 0xff7ab8);
   ctx.exits = [
+    { x: -5, z: 12.5, target: 'peaks', spawn: null },
     { x: 20, z: 2, target: 'forts', spawn: [-15, 2] },
     { x: -20, z: 2, target: 'iceberg', spawn: [-6, 3] },
     { x: cafe.doorPos.x, z: cafe.doorPos.z, target: 'lodge', spawn: [-6.5, 3.5] }
@@ -187,9 +209,17 @@ function buildForts(ctx) {
   target.traverse(c => { if (c.isMesh) c.castShadow = true; });
   ctx.group.add(target);
   ctx.colliders.push({ x: 0, z: -7.5, r: 0.5 });
-  ctx.target = { pos: new THREE.Vector3(0, 2.2, -7.5), r: 1.3, mesh: target, wobble: 0 };
+  ctx.target = { kind: 'board', pos: new THREE.Vector3(0, 2.2, -7.5), r: 1.3, mesh: target, wobble: 0 };
+  snowballBlitz(ctx);
   ctx.updaters.push((dt) => { const tg = ctx.target; tg.wobble *= Math.pow(0.02, dt); tg.mesh.rotation.x = Math.sin(performance.now() * 0.03) * tg.wobble; });
 
+  Deco.barrel(ctx, 12.6, -9); Deco.barrel(ctx, 13.5, -8.1, 0.4);
+  Deco.crate(ctx, -12.1, -4.6, 0.4); Deco.crate(ctx, -13.1, -5.8, 1.0, 0.8);
+  Deco.sled(ctx, 2.65, -14.4, 0);
+  Deco.snowballPyramid(ctx, -5.2, 7.2); Deco.snowballPyramid(ctx, 5.4, 7.4);
+  Deco.scoreboard(ctx, 6.6, 9.4, -2.5, 'SNOW FORTS');
+  [[-15, 9, 1], [15, -11, 1.1], [-6, -16.5, 0.9]].forEach(([x, z, k]) => Deco.rock(ctx, x, z, k));
+  Deco.footprints(ctx, [[-14, 2.5], [-9, 6.5], [-3, 7], [0, 5]]);
   lampPost(ctx, -4, -7, { light: true });
   lampPost(ctx, 4, -7, { light: true });
   snowman(ctx, -14, -8, 0.6);
@@ -202,6 +232,60 @@ function buildForts(ctx) {
     { x: -17, z: 2, target: 'town', spawn: [17, 2] },
     { x: 17, z: 2, target: 'iceberg', spawn: [-6, 3] }
   ];
+}
+
+// Snowball Blitz: a start ring plus pop-up targets that rise out of the snow (logic lives in main.js)
+const popRingMats = {
+  normal: [0xffffff, 0xd62839, 0xffffff, 0xd62839].map(c => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.35, clearcoat: 0.8 })),
+  gold: [0xfff3c4, 0xffc94a, 0xfff3c4, 0xffc94a].map(c => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.2, metalness: 0.6, clearcoat: 1, emissive: 0x5a3a00, emissiveIntensity: 0.4 }))
+};
+function popTarget(ctx, x, z) {
+  const g = new THREE.Group();
+  const faces = ['normal', 'gold'].map(kind => {
+    const f = new THREE.Group();
+    popRingMats[kind].forEach((m, i) => {
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.8 - i * 0.19, 0.8 - i * 0.19, 0.1 + i * 0.02, 32), m);
+      r.rotation.x = Math.PI / 2; f.add(r);
+    });
+    f.position.y = 1.3; g.add(f);
+    return f;
+  });
+  faces[1].visible = false;
+  const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.1, 8), MAT.wood); stake.position.y = 0.4; g.add(stake);
+  g.traverse(c => { if (c.isMesh) c.castShadow = true; });
+  g.rotation.y = Math.atan2(0 - x, 4.5 - z); // face the start ring
+  const holder = new THREE.Group(); holder.position.set(x, 0, z); holder.add(g); ctx.group.add(holder);
+  // a little snow mound marks where each target pops up
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.snowSoft);
+  mound.scale.y = 0.35; mound.position.set(x, 0, z); mound.receiveShadow = true; ctx.group.add(mound);
+  g.position.y = -2.6;
+  return { kind: 'pop', mesh: g, pos: new THREE.Vector3(x, 1.3 - 2.6, z), baseY: 1.3, r: 0.95, up: 0, life: 0, gold: false, faces, wobble: 0 };
+}
+function snowballBlitz(ctx) {
+  const pad = { x: 0, z: 4.5 };
+  const g = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.5, 0.6), transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.22, 48), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
+  const inner = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 40), ringMat); inner.rotation.x = -Math.PI / 2; inner.position.y = 0.05; g.add(inner);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: new THREE.Color(1.6, 0.4, 0.5), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.scale.set(3.2, 0.9, 1); glow.position.y = 0.3; g.add(glow);
+  // sign
+  const post = new THREE.Mesh(new RoundedBoxGeometry(0.16, 2.3, 0.16, 2, 0.04), MAT.wood); post.position.set(-1.7, 1.15, 0); g.add(post);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.62), new THREE.MeshStandardMaterial({ map: signTexture('🎯 Snowball Blitz', { bg: '#a3172b', w: 660, h: 150 }), roughness: 0.6, side: THREE.DoubleSide }));
+  board.position.set(-1.7, 2.1, 0.1); g.add(board);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), MAT.snowSoft); cap.scale.y = 0.6; cap.position.set(-1.7, 2.32, 0); g.add(cap);
+  // bucket of snowballs by the ring
+  const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.5, 18, 1, true), new THREE.MeshPhysicalMaterial({ color: 0x2a6fe8, roughness: 0.4, clearcoat: 0.6, side: THREE.DoubleSide }));
+  bucket.position.set(1.6, 0.25, 0.3); g.add(bucket);
+  for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), MAT.snowSoft); b.position.set(1.6 + Math.cos(i * 1.3) * 0.14, 0.5 + (i > 2 ? 0.1 : 0), 0.3 + Math.sin(i * 1.3) * 0.14); g.add(b); }
+  g.position.set(pad.x, 0, pad.z);
+  g.traverse(c => { if (c.isMesh && c.material !== ringMat) c.castShadow = true; });
+  ctx.group.add(g);
+  ctx.colliders.push({ x: pad.x - 1.7, z: pad.z, r: 0.2 }, { x: pad.x + 1.6, z: pad.z + 0.3, r: 0.35 });
+  ctx.updaters.push((dt, t) => { ring.scale.setScalar(1 + Math.sin(t * 3) * 0.04); glow.material.opacity = 0.35 + Math.sin(t * 3) * 0.15; });
+  const pops = [[-4.6, -6], [4.6, -6], [-2.6, -10.5], [2.6, -10.5], [-6.8, -10], [6.8, -10], [-2.2, -3.2], [2.2, -3.2], [0, -11.5]].map(([x, z]) => popTarget(ctx, x, z));
+  ctx.blitz = { pad, pops };
+  ctx.targets = [ctx.target, ...pops];
 }
 
 // ======================================================================
@@ -369,6 +453,11 @@ function buildIceberg(ctx) {
     floes.forEach(f => { f.m.position.y = -1.0 + Math.sin(t * 0.8 + f.ph) * 0.15; f.m.rotation.z = Math.sin(t * 0.6 + f.ph) * 0.05; });
   });
   ctx.berg = berg;
+  Deco.fishingSpot(ctx, berg, 5, 1);
+  Deco.pennants(ctx, berg, new THREE.Vector3(9.4, 3, -1.5), new THREE.Vector3(3.6, 3, -9.4), 0.7);
+  Deco.barrel(ctx, -6.2, 0.6, 0.3, berg); Deco.rock(ctx, 9.6, 4.4, 0.8, berg); Deco.rock(ctx, -9.8, -1.8, 0.9, berg);
+  ctx.colliders.push({ x: -6.2, z: 0.6, r: 0.55 }, { x: 9.6, z: 4.4, r: 0.6 }, { x: -9.8, z: -1.8, r: 0.65 });
+  Deco.buoys(ctx, [[14, 6], [-15, -8], [8, -16], [-12, 13], [19, -9]]);
 
   ctx.group.add(createGlitter(500, () => { const a = Math.random() * 6.28, r = Math.random() * 11; return [Math.cos(a) * r, 0.08, Math.sin(a) * r]; }));
   portal(ctx, -9, 3, '← Snow Forts', 0x7fe3ff);
@@ -383,7 +472,7 @@ function buildIceberg(ctx) {
 // COCOA CAFÉ INTERIOR (dollhouse view: no front wall / ceiling)
 // ======================================================================
 function buildLodge(ctx) {
-  const W = 24, D = 15, H = 6.5;
+  const W = 24, D = 15, H = 6.5, D_ = D;
   const floorTex = woodTexture('#8a5a33', '#4a2c14').clone(); floorTex.repeat.set(5, 3); floorTex.needsUpdate = true;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshPhysicalMaterial({ map: floorTex, roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.3 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; ctx.group.add(floor);
@@ -512,6 +601,15 @@ function buildLodge(ctx) {
     const l = new THREE.PointLight(0xffb066, 10, 12, 1.5); l.position.set(x, H - 1.9, 1); ctx.group.add(l);
   });
 
+  // cosy extras
+  Deco.bookshelf(ctx, 11.65, 2.2, -Math.PI / 2);
+  Deco.rockingChair(ctx, 8.2, 1.5, 0.8);
+  Deco.pictureFrame(ctx, -4.6, 3.6, -D_ / 2 + 0.06, 0, 0);
+  Deco.pictureFrame(ctx, 4.6, 3.6, -D_ / 2 + 0.06, 0, 1);
+  Deco.pottedPlant(ctx, -11.2, -6.7); Deco.pottedPlant(ctx, 11.2, -6.6); Deco.pottedPlant(ctx, -11, 6.3);
+  Deco.candles(ctx, [[-2.55, 2.9, -6.85, 0.35], [-2.3, 2.9, -6.8, 0.22], [2.55, 2.9, -6.85, 0.35], [2.3, 2.9, -6.8, 0.22], [-9.5, 1.32, -4.6, 0.25]]);
+  [-10, -5, 0, 5].forEach(x0 => Deco.ceilingGarland(ctx, new THREE.Vector3(x0 + 0.2, 5.95, -D_ / 2 + 0.25), new THREE.Vector3(x0 + 4.8, 5.95, -D_ / 2 + 0.25), 0.6));
+
   portal(ctx, -8, 5, 'Exit to Town', 0xffb35c);
   ctx.exits = [{ x: -8, z: 5, target: 'town', spawn: null }];
 }
@@ -524,19 +622,19 @@ export const ROOMS = {
     gifts: [[-15, 3], [15, -2], [6, -17]],
     npcs: [
       { name: 'Holly', x: -4, z: 2, colorIdx: 6, hat: 'santa', scarf: 'green', puff: 'white', lines: ['Merry Christmas! 🎄', 'Have you seen the star on the tree? It sparkles!', 'There are hidden gifts all over the island!'] },
-      { name: 'Jingle', x: 5, z: 1.5, colorIdx: 8, hat: 'elf', scarf: 'red', puff: 'gold', lines: ['Jingle all the way! 🔔', 'Press D to dance with me!', 'The Dance Hall is lit tonight ✨'] },
+      { name: 'Jingle', x: 5, z: 1.5, colorIdx: 8, hat: 'elf', scarf: 'red', puff: 'gold', lines: ['Jingle all the way! 🔔', 'Press 2 to dance with me!', 'The Dance Hall is lit tonight ✨'] },
       { name: 'Pip', x: 9, z: 6.5, colorIdx: 9, hat: 'antlers', scarf: 'candy', puff: 'none', lines: ['Weee, the pond is so slippery!', 'Try throwing a snowball with T!', 'Hi!! 👋'] },
       { name: 'Nova', x: -8, z: -4, colorIdx: 3, hat: 'beanie', scarf: 'blue', puff: 'purple', lines: ['The café has the best cocoa ☕', 'I love the lights at dusk.', 'Brrr, so cozy!'] }
     ]
   },
   forts: {
-    name: 'Snow Forts', icon: '🏰', desc: 'Snowball battles & the clock tower', sky: 'dusk', interior: false,
+    name: 'Snow Forts', icon: '🏰', desc: 'Snowball Blitz minigame & the clock tower', sky: 'dusk', interior: false,
     spawn: [-15, 2], bounds: { type: 'circle', x: 0, z: 0, r: 19 }, build: buildForts,
     gifts: [[-12, -10], [12, 9], [0, 12]],
     npcs: [
       { name: 'Captain Flurry', x: -6, z: 2, colorIdx: 0, hat: 'crown', scarf: 'blue', puff: 'blue', lines: ['Defend the red fort! ❄️', 'Hit the target for coins!', 'Incoming!!'], thrower: true },
       { name: 'Pebbles', x: 6, z: 3, colorIdx: 5, hat: 'santa', scarf: 'red', puff: 'pink', lines: ['Snowball fight!!', 'You can\'t catch me!', 'Look at the clock tower lights!'], thrower: true },
-      { name: 'Tundra', x: 3, z: -4, colorIdx: 7, hat: 'beanie', scarf: 'green', puff: 'none', lines: ['I build the best forts.', 'Need more snow…'] }
+      { name: 'Tundra', x: 12, z: -6, colorIdx: 7, hat: 'beanie', scarf: 'green', puff: 'none', lines: ['I build the best forts.', 'Need more snow…'] }
     ]
   },
   iceberg: {
@@ -546,6 +644,15 @@ export const ROOMS = {
     npcs: [
       { name: 'Skipper', x: 3, z: 3, colorIdx: 0, hat: 'santa', scarf: 'none', puff: 'none', lines: ['Look up — the aurora is out!', 'Let\'s all dance and tip the iceberg!', 'Fish are biting tonight 🎣'] },
       { name: 'Drift', x: -2, z: -2, colorIdx: 1, hat: 'antlers', scarf: 'candy', puff: 'blue', lines: ['The lighthouse keeps us safe.', 'So many stars ✨'] }
+    ]
+  },
+  peaks: {
+    name: 'Frosty Peaks', icon: '🏔️', desc: 'Parkour minigame in the clouds', sky: 'dusk', interior: false, void: true,
+    spawn: [0, 6], bounds: { type: 'rect', minX: -12, maxX: 12, minZ: -78, maxZ: 10.6 }, build: buildPeaks,
+    gifts: [[1.0, -14.2, 1.3], [1.4, -41.0, 5.8], [5.6, -54.6, 7.0]],
+    npcs: [
+      { name: 'Coach Frost', x: 3.2, z: 5.6, colorIdx: 2, hat: 'beanie', scarf: 'candy', puff: 'gold', stay: true, lines: ['Space to jump! You got this! 💪', 'Pink pads bounce you sky high!', 'Fall off? You pop back at the last flag 🚩', 'Can you beat one minute?'] },
+      { name: 'Summit Sue', x: 2.2, z: -72.8, colorIdx: 5, hat: 'crown', scarf: 'red', puff: 'pink', stay: true, lines: ['You made it to the top! 🏆', 'What a view up here ✨', 'Ring the bell, champ! 🔔'] }
     ]
   },
   lodge: {

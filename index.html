@@ -38,6 +38,7 @@
       <div class="controls-hint">
         <span><b>WASD</b> / click to waddle</span>
         <span><b>Drag</b> to look around</span>
+        <span><b>Space</b> jump</span>
         <span><b>T</b> snowball</span>
         <span><b>1-4</b> actions</span>
         <span><b>Enter</b> chat</span>
@@ -50,7 +51,7 @@
     <div id="hud-left">
       <div class="pill" id="room-pill"><span id="room-icon">🎄</span><span id="room-name">Town Square</span></div>
       <div class="pill small" id="coin-pill">🪙 <span id="coin-count">0</span></div>
-      <div class="pill small" id="gift-pill" title="Hidden gifts found">🎁 <span id="gift-count">0/12</span></div>
+      <div class="pill small" id="gift-pill" title="Hidden gifts found">🎁 <span id="gift-count">0/15</span></div>
     </div>
     <div id="hud-right">
       <button class="pill btn" id="btn-map" title="Map (M)">🗺️ Map</button>
@@ -116,11 +117,14 @@
         <li><b>1</b> wave · <b>2</b> dance · <b>3</b> sit · <b>4</b> cheer.</li>
         <li><b>Enter</b> to chat. Say hi and the penguins will answer.</li>
         <li>Walk into the <b>glowing rings</b> to travel, or open the <b>Map (M)</b>.</li>
-        <li>There are <b>12 golden gifts</b> hidden around the island. Can you find them all? 🎁</li>
+        <li><b>Space</b> jumps. Try the <b>Frosty Peaks</b> parkour course (glowing ring at the back of Town Square). <b>R</b> restarts a run.</li>
+        <li>At the <b>Snow Forts</b>, step on the red ring to play <b>Snowball Blitz</b>: click to hit as many pop-up targets as you can in 30 seconds!</li>
+        <li>There are <b>15 golden gifts</b> hidden around the island. Can you find them all? 🎁</li>
       </ul>
     </div>
   </div>
 
+  <div id="mg-hud" class="hidden"><div class="mg-title"></div><div class="mg-main"></div><div class="mg-sub"></div></div>
   <div id="toasts"></div>
   <div id="fade"></div>
 

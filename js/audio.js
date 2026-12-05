@@ -57,6 +57,14 @@ export const Audio = {
       case 'gift': [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, { type: 'sine', dur: 0.4, vol: 0.07, delay: i * 0.07 })); this.tone(2093, { dur: 0.6, vol: 0.03, delay: 0.3 }); break;
       case 'coin': this.tone(988, { type: 'square', dur: 0.08, vol: 0.03 }); this.tone(1319, { type: 'square', dur: 0.25, vol: 0.03, delay: 0.08 }); break;
       case 'chat': this.tone(880, { dur: 0.05, vol: 0.03 }); this.tone(1175, { dur: 0.08, vol: 0.03, delay: 0.05 }); break;
+      case 'jump': this.tone(480, { type: 'triangle', dur: 0.14, vol: 0.05, slide: 980 }); break;
+      case 'boing': this.tone(180, { type: 'sine', dur: 0.4, vol: 0.1, slide: 760 }); this.tone(360, { type: 'triangle', dur: 0.3, vol: 0.03, slide: 1200 }); break;
+      case 'land': this.noise(0.09, 0.07, 650); break;
+      case 'checkpoint': [659, 880, 1175, 1568].forEach((f, i) => this.tone(f, { type: 'triangle', dur: 0.22, vol: 0.06, delay: i * 0.06 })); break;
+      case 'beep': this.tone(784, { type: 'square', dur: 0.12, vol: 0.035 }); break;
+      case 'go': this.tone(1175, { type: 'square', dur: 0.32, vol: 0.04 }); this.tone(1568, { type: 'triangle', dur: 0.4, vol: 0.04, delay: 0.05 }); break;
+      case 'hit': this.tone(1047, { type: 'triangle', dur: 0.1, vol: 0.06 }); this.tone(1568, { type: 'triangle', dur: 0.18, vol: 0.05, delay: 0.06 }); break;
+      case 'fall': this.tone(700, { type: 'sine', dur: 0.6, vol: 0.06, slide: 140 }); break;
       case 'fanfare': [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, { type: 'triangle', dur: 0.3, vol: 0.07, delay: i * 0.12 })); break;
     }
   },

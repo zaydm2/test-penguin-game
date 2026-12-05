@@ -1,7 +1,7 @@
 // Penguin + Snowpuff (pet) builders, outfits and animation.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { featherNormal, knitNormal, giftTexture, noise3 } from './textures.js';
+import { featherNormal, knitNormal, giftTexture, noise3, irisTexture, furAlpha } from './textures.js';
 
 export const COLORS = [
   { name: 'Classic Blue', hex: 0x2470d6 },
@@ -322,9 +322,64 @@ function buildScarf(id) {
     g.add(f);
   }
   g.traverse(c => { if (c.isMesh) c.castShadow = true; });
-  g.position.y = 1.3;
+  g.position.y = 1.22;
   g.userData.tail = tail;
   return g;
+}
+
+// ---------------- big marbly eyes ----------------
+// Dome = a disc pushed out into a shallow cap, keeping flat UVs so the iris texture maps cleanly.
+function domeGeometry() {
+  const g = new THREE.BufferGeometry();
+  const rings = 10, segs = 40, pos = [], uv = [], idx = [];
+  for (let r = 0; r <= rings; r++) {
+    const rr = r / rings;
+    for (let k = 0; k <= segs; k++) {
+      const a = k / segs * Math.PI * 2;
+      const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+      pos.push(x, y, Math.sqrt(Math.max(0, 1 - rr * rr)));
+      uv.push(x * 0.5 + 0.5, y * 0.5 + 0.5);
+    }
+  }
+  for (let r = 0; r < rings; r++) for (let k = 0; k < segs; k++) {
+    const a = r * (segs + 1) + k, b = a + segs + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  g.setIndex(idx);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+const DOME = domeGeometry();
+const SPH = new THREE.SphereGeometry(1, 32, 24);
+const EYE_STYLES = {
+  ocean: ['#140f45', '#2f46c6', '#7fe6ff'],
+  berry: ['#3a0b33', '#b23a8f', '#ffb0e6'],
+  forest: ['#082a1c', '#1f8a55', '#9dffc8'],
+  amber: ['#3a1a05', '#b8641a', '#ffe08a']
+};
+const irisMats = {};
+function irisMaterial(style) {
+  if (!irisMats[style]) {
+    const tex = irisTexture(...EYE_STYLES[style]);
+    irisMats[style] = new THREE.MeshPhysicalMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.03 });
+  }
+  return irisMats[style];
+}
+const corneaMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.0, metalness: 0, clearcoat: 1, clearcoatRoughness: 0, transparent: true, opacity: 0.06, depthWrite: false, envMapIntensity: 1.2 });
+const catchMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.6, 1.6) });
+
+// One cute eye. w/h = half width/height of the eye white. The group's +z points out of the face.
+export function makeEye(w, h, style = 'ocean', side = 1) {
+  const eye = new THREE.Group();
+  const scl = new THREE.Mesh(SPH, M.sclera); scl.scale.set(w, h, w * 0.5); eye.add(scl);
+  const iw = w * 0.84, ih = h * 0.84, base = w * 0.38;
+  const iris = new THREE.Mesh(DOME, irisMaterial(style)); iris.scale.set(iw, ih, w * 0.3); iris.position.z = base; eye.add(iris);
+  const cornea = new THREE.Mesh(DOME, corneaMat); cornea.scale.set(w * 0.98, h * 0.98, w * 0.4); cornea.position.z = base; eye.add(cornea);
+  const big = new THREE.Mesh(SPH, catchMat); big.scale.set(iw * 0.2, ih * 0.17, 0.004); big.position.set(iw * 0.28 * side, ih * 0.4, base + w * 0.31); big.rotation.z = -0.4 * side; eye.add(big);
+  const small = new THREE.Mesh(SPH, catchMat); small.scale.set(iw * 0.08, ih * 0.07, 0.004); small.position.set(-iw * 0.32 * side, -ih * 0.35, base + w * 0.28); eye.add(small);
+  return eye;
 }
 
 // ---------------- penguin ----------------
@@ -335,18 +390,20 @@ export function createPenguin(cfg) {
   const bodyMat = bodyMaterial((COLORS[cfg.colorIdx] || COLORS[0]).hex);
 
   const body = new THREE.Mesh(G.body, bodyMat);
+  body.scale.y = 0.88; // chibi: shorter body, bigger head
   body.castShadow = true; body.receiveShadow = true;
   bodyPivot.add(body);
 
   const belly = new THREE.Mesh(G.belly, M.white);
-  belly.position.set(0, 0.64, 0.29);
+  belly.position.set(0, 0.58, 0.29);
+  belly.scale.y = 0.88;
   belly.receiveShadow = true;
   bodyPivot.add(belly);
 
   // little fluffy chest feathers poking out of the belly
   [[-0.12, 0.95, 0.4], [0.1, 0.9, -0.3], [0.0, 1.0, 0.05]].forEach(([x, y, rz]) => {
     const f = new THREE.Mesh(G.featherShort, M.fluff);
-    f.position.set(x, y, 0.64);
+    f.position.set(x, y * 0.88, 0.64);
     f.rotation.set(-0.9, 0, rz);
     f.scale.setScalar(0.85);
     bodyPivot.add(f);
@@ -374,7 +431,8 @@ export function createPenguin(cfg) {
 
   // ---- head ----
   const head = new THREE.Group();
-  head.position.y = 1.62;
+  head.position.y = 1.56;
+  head.scale.setScalar(1.16);
   bodyPivot.add(head);
   const skull = new THREE.Mesh(G.head, bodyMat);
   skull.castShadow = true;
@@ -385,19 +443,17 @@ export function createPenguin(cfg) {
 
   const eyes = new THREE.Group();
   head.add(eyes);
-  [-0.15, 0.15].forEach(ex => {
-    const eye = new THREE.Group();
-    eye.position.set(ex, 0.07, 0.43);
-    eye.rotation.y = ex * 1.3;
-    const scl = new THREE.Mesh(G.eye, M.sclera); scl.scale.set(0.82, 1.12, 0.6); eye.add(scl);
-    const pup = new THREE.Mesh(G.pupil, M.pupil); pup.scale.set(1, 1.15, 0.55); pup.position.set(-ex * 0.08, -0.005, 0.055); eye.add(pup);
-    const gl = new THREE.Mesh(G.glint, M.glint); gl.position.set(-ex * 0.08 + 0.025, 0.035, 0.085); eye.add(gl);
+  const eyeStyle = cfg.eyes || Object.keys(EYE_STYLES)[(cfg.colorIdx || 0) % 4];
+  [-0.175, 0.175].forEach(ex => {
+    const eye = makeEye(0.145, 0.175, eyeStyle, Math.sign(ex));
+    eye.position.set(ex, 0.04, 0.39);
+    eye.rotation.set(-0.08, ex * 1.25, 0);
     eyes.add(eye);
   });
 
   [-0.27, 0.27].forEach(x => {
     const b = new THREE.Mesh(G.blush, M.blush);
-    b.position.set(x, -0.08, 0.4);
+    b.position.set(x * 1.12, -0.13, 0.4);
     b.lookAt(new THREE.Vector3(x * 3, -0.15, 1.6));
     head.add(b);
   });
@@ -424,7 +480,7 @@ export function createPenguin(cfg) {
   // ---- flippers ----
   const flippers = [-1, 1].map(side => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.55, 1.12, 0);
+    pivot.position.set(side * 0.55, 1.0, 0);
     const m = new THREE.Mesh(G.flipper, bodyMat);
     m.position.set(side * 0.06, -0.36, 0);
     m.rotation.z = side * 0.18;
@@ -534,31 +590,75 @@ export function animatePenguin(P, s, dt, t) {
 }
 
 // ---------------- Snowpuff (pet) ----------------
-const puffGeo = fluffySphere(0.32, 5, 0.22, 11);
-const puffMats = {};
+// Chibi fuzzball. The fur uses "shells": a stack of slightly bigger spheres whose speckled
+// alpha gets sparser toward the outside, which reads as soft, real-looking fuzz.
+const PUFF_R = 0.3, SHELLS = 14, FUR_LEN = 0.075;
+const puffCore = new THREE.SphereGeometry(PUFF_R, 40, 28);
+const shellMatCache = {};
+function furShells(hex) {
+  if (!shellMatCache[hex]) {
+    const base = new THREE.Color(hex);
+    shellMatCache[hex] = Array.from({ length: SHELLS }, (_, i) => {
+      const k = (i + 1) / SHELLS;
+      return new THREE.MeshStandardMaterial({
+        color: base.clone().multiplyScalar(0.62 + 0.45 * k).lerp(new THREE.Color(0xffffff), 0.12 * k),
+        roughness: 1, alphaMap: furAlpha(), alphaTest: 0.08 + 0.8 * k
+      });
+    });
+  }
+  return shellMatCache[hex];
+}
+const PUFF_EYES = { blue: 'ocean', pink: 'berry', gold: 'amber', purple: 'berry', white: 'ocean' };
+const tuftGeo = fluffySphere(0.07, 3, 0.5, 18);
+tuftGeo.scale(0.8, 1.6, 0.8);
+
 export function createPuff(id) {
   const g = new THREE.Group();
   if (!id || id === 'none') return g;
   const def = PUFFS.find(p => p.id === id);
-  const mat = puffMats[id] || (puffMats[id] = new THREE.MeshPhysicalMaterial({ color: def.hex, roughness: 0.85, sheen: 1, sheenColor: new THREE.Color(def.hex).lerp(new THREE.Color(0xffffff), 0.7), sheenRoughness: 0.5 }));
-  const ball = new THREE.Mesh(puffGeo, mat);
-  ball.position.y = 0.32;
-  ball.castShadow = true;
-  g.add(ball);
-  for (let i = 0; i < 3; i++) {
-    const hair = new THREE.Mesh(G.featherShort, mat);
-    hair.position.set((i - 1) * 0.06, 0.6, 0);
-    hair.rotation.set(-0.3, 0, (i - 1) * 0.6);
-    hair.scale.setScalar(0.7);
-    g.add(hair);
-  }
-  [-0.1, 0.1].forEach(x => {
-    const e = new THREE.Mesh(G.eye, M.sclera); e.scale.set(0.6, 0.85, 0.4); e.position.set(x, 0.4, 0.27); g.add(e);
-    const p = new THREE.Mesh(G.pupil, M.pupil); p.scale.set(0.8, 0.95, 0.5); p.position.set(x, 0.4, 0.31); g.add(p);
-    const gl = new THREE.Mesh(G.glint, M.glint); gl.scale.setScalar(0.7); gl.position.set(x + 0.02, 0.43, 0.33); g.add(gl);
+  const body = new THREE.Group();
+  body.position.y = PUFF_R * 0.92;
+  body.scale.set(1.06, 0.92, 1);
+  g.add(body);
+  const core = new THREE.Mesh(puffCore, furShells(def.hex)[0]);
+  core.castShadow = true;
+  body.add(core);
+  furShells(def.hex).forEach((m, i) => {
+    const sh = new THREE.Mesh(puffCore, m);
+    sh.scale.setScalar(1 + (i + 1) / SHELLS * FUR_LEN / PUFF_R);
+    sh.position.y = -(i / SHELLS) * 0.012; // a little gravity on the fur tips
+    body.add(sh);
   });
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.01, 6, 16, Math.PI), M.pupil);
-  mouth.position.set(0, 0.3, 0.3); mouth.rotation.z = Math.PI;
-  g.add(mouth);
+  // fluffy tuft on top
+  const tuftMat = furShells(def.hex)[SHELLS - 4];
+  [[-0.05, -0.5], [0.02, 0.05], [0.07, 0.6]].forEach(([x, rz]) => {
+    const t = new THREE.Mesh(tuftGeo, new THREE.MeshStandardMaterial({ color: tuftMat.color, roughness: 1 }));
+    t.position.set(x, PUFF_R + 0.06, 0.02); t.rotation.z = rz; body.add(t);
+  });
+  // big chibi eyes
+  const style = PUFF_EYES[id] || 'ocean';
+  [-1, 1].forEach(side => {
+    const eye = makeEye(0.085, 0.1, style, side);
+    eye.position.set(side * 0.112, 0.03, 0.3);
+    eye.rotation.set(-0.05, side * 0.38, 0);
+    body.add(eye);
+    const b = new THREE.Mesh(G.blush, M.blush);
+    b.scale.setScalar(0.8);
+    b.position.set(side * 0.2, -0.07, 0.3);
+    b.lookAt(new THREE.Vector3(side * 0.9, -0.2, 1.6));
+    body.add(b);
+  });
+  // tiny "w" mouth
+  [-1, 1].forEach(side => {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.007, 6, 12, Math.PI), M.pupil);
+    arc.position.set(side * 0.021, -0.065, 0.37); arc.rotation.z = Math.PI;
+    body.add(arc);
+  });
+  // stubby feet + arms
+  const nubMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(def.hex).multiplyScalar(0.8), roughness: 0.9 });
+  [-1, 1].forEach(side => {
+    const foot = new THREE.Mesh(SPH, nubMat); foot.scale.set(0.07, 0.045, 0.09); foot.position.set(side * 0.12, 0.035, 0.12); foot.castShadow = true; g.add(foot);
+    const arm = new THREE.Mesh(SPH, nubMat); arm.scale.set(0.05, 0.075, 0.05); arm.position.set(side * 0.33, -0.05, 0.08); arm.rotation.z = side * 0.5; body.add(arm);
+  });
   return g;
 }
