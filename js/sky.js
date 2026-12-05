@@ -49,7 +49,28 @@ const skyFrag = /* glsl */`
 
 export const SKY_PRESETS = {
   dusk: { top: 0x1a2c66, mid: 0x5f78c9, horizon: 0xf7b9a4, glow: 0xffb070, stars: 0.6, aurora: 0.35, fog: 0xc8b8d8 },
-  night: { top: 0x070d26, mid: 0x1b2f6e, horizon: 0x5f6fb3, glow: 0x7a8cff, stars: 1.0, aurora: 1.0, fog: 0x3b4a85 }
+  night: { top: 0x070d26, mid: 0x1b2f6e, horizon: 0x5f6fb3, glow: 0x7a8cff, stars: 1.0, aurora: 1.0, fog: 0x3b4a85 },
+  // Atmosphere Cycle
+  afternoon: { top: 0x2f63c4, mid: 0x86b0ec, horizon: 0xf3e4cc, glow: 0xffe0a8, stars: 0, aurora: 0, fog: 0xd7e2f2 },
+  sunset: { top: 0x26296e, mid: 0x9a6cc4, horizon: 0xffb0a0, glow: 0xff8a5c, stars: 0.12, aurora: 0.08, fog: 0xdcaac4 }
+};
+// Lighting rig per atmosphere: hemisphere fill, warm key (sun/moon), cool rim, fog range, exposure.
+export const ATMOS = {
+  afternoon: {
+    label: 'Golden Alpine Afternoon', icon: '☀️', sky: 'afternoon', sun: [0.5, 0.62, -0.35],
+    hemi: [0xc4d6ff, 0x8fa8d6, 0.95], key: [0xffdcaa, 2.5], rim: [0xaecbff, 0.5], fog: [0xd2def2, 110, 420], exposure: 0.86, env: 0.55,
+    ocean: { deep: 0x0d3f78, sky: 0x6f9fe0, horizon: 0xc9dcf2, aurora: 0 }, lamps: 0.6
+  },
+  sunset: {
+    label: 'Rose-Tinted Sunset', icon: '🌅', sky: 'sunset', sun: [0.74, 0.17, -0.48],
+    hemi: [0xb9a6ee, 0xdcb8d6, 0.85], key: [0xffa07c, 2.35], rim: [0x8fa8ff, 0.75], fog: [0xdcaac4, 60, 300], exposure: 0.95, env: 0.55,
+    ocean: { deep: 0x1c2a66, sky: 0x8a6cc0, horizon: 0xf0a8a8, aurora: 0.1 }, lamps: 1.0
+  },
+  night: {
+    label: 'Starry Aurora Night', icon: '🌌', sky: 'night', sun: [-0.44, 0.45, -0.78],
+    hemi: [0x7d93e6, 0x334488, 1.05], key: [0xa9c0ff, 1.1], rim: [0x9fe0d0, 0.5], fog: [0x3b4a85, 60, 280], exposure: 1.0, env: 0.6,
+    ocean: { deep: 0x06244a, sky: 0x2a4b9a, horizon: 0x5f6fb3, aurora: 1 }, lamps: 1.5
+  }
 };
 
 export function createSky(sunDir) {

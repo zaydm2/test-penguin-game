@@ -1,55 +1,82 @@
-# 🐧 Test Penguin Game — Snowdrift Island
+# 🐧 Test Penguin Game — Snowdrift Valley
 
-A cozy **3D Christmas penguin hangout** that runs right in your browser.
-It's a modern, smooth-looking take on the classic penguin social games from the 2000s, built with [Three.js](https://threejs.org/).
-Waddle around a snowy island, dress up your penguin, play minigames, throw snowballs, chat with other penguins and hunt for hidden gifts. 🎄
+A cozy **3D Christmas penguin adventure** that runs right in your browser, built with [Three.js](https://threejs.org/).
+Belly-slide down a mountain chute, glide on your scarf, roll giant snowballs, fish through the ice, brew cocoa for your neighbours, finish quests and hunt for 15 hidden gifts, all in one seamless snowy valley. 🎄
 
 ### ▶️ [Play it in your browser](https://zaydm2.github.io/test-penguin-game/)
 
-![Town Square at dusk](docs/town.jpg)
+![Town Square in the Golden Alpine Afternoon](docs/town.jpg)
 
-> This is my first project on GitHub, so it's an early test build. Feedback is welcome! ❄️
+> This is my first project on GitHub, so it's still a test build. Feedback is welcome! ❄️
 
-## ✨ Features
+## ✨ What's in the valley
 
-- **Cute chibi 3D penguins** with big glossy marble eyes, soft feather texture, little chest and tail feathers, blinking, waddling and jumping animations
-- **Holiday outfits**: velvet Santa hats with fluffy pompoms, elf hats, reindeer antlers, beanies, propeller caps, crowns and knitted scarves
-- **Fuzzy Snowpuff pets** with real-looking fur, sparkly eyes and rosy cheeks that hop along behind you
-- **Two easy minigames**
-  - 🏔️ **Frosty Peaks parkour**: jump across floating snowy islands above the clouds, ride sliding ice blocks and bounce on candy mushrooms up to the summit bell. Checkpoints, a timer and your best time are saved.
-  - 🎯 **Snowball Blitz**: 30 seconds to hit as many pop-up targets as you can (gold ones are worth 3). Every hit is worth coins.
-- **Five places to explore**
-  - 🎄 **Town Square**: giant decorated tree, glowing shops, Santa's sleigh, a "Letters to Santa" mailbox, fairy lights, snowmen and a slippery frozen pond
-  - 🏰 **Snow Forts**: snowball battles, Snowball Blitz, a working clock tower and a target to hit for coins
-  - 🧊 **The Iceberg**: moonlit ocean, northern lights, a lighthouse, buoys, a fishing hole and an igloo (dance on the edge to tip it!)
-  - 🏔️ **Frosty Peaks**: the parkour course in a sea of pink dusk clouds
-  - ☕ **Cocoa Café**: crackling fireplace, stockings, bookshelf, rocking chair and steaming hot cocoa
-- **Pretty lighting**: soft shadows, bloom, glowing windows, reflections on ornaments and ice, falling snow and twinkling snow glitter
-- **Gameplay**: chat bubbles, emotes, actions (wave, dance, sit, cheer), snowball throwing, friendly NPCs who answer when you say hi, and **15 hidden golden gifts** to collect
-- **Jingle Bells music box** and sound effects, all made in code with the Web Audio API
-- Your penguin, coins, found gifts and best minigame scores are **saved in your browser**
+### 🏔️ One seamless world
+- **Town Square**: a giant twinkling tree, timber cabins with shingled roofs and chimneys, lanterns, a frozen skating pond, benches and the **Town Outfitter**
+- **Iceberg Harbor** to the south: ice holes, a lighthouse with a sweeping beam and a rope-railed pier into deep water
+- **Snow Forts** to the west across a timber bridge, home of Snowball Blitz
+- **Frosty Peaks**: a floating-island time trial with coin rings and warm updrafts
+- **The Summit Chute**: a candy-striped belly-slide run from the summit all the way down to the harbor
+- **Cocoa Café**: walk in through the door to a crackling hearth, armchairs and a rocking chair
+- **4 lookout viewfinders** with cinematic panoramas
+- **Atmosphere cycle**: Golden Alpine Afternoon → Rose-Tinted Sunset → Starry Aurora Night (click the sundial or press **N**)
+
+### 🛷 Game feel
+- **Belly slide** (Shift / right-click) with snow spray and trails, plus a **momentum hop** (Space while sliding)
+- **Scarf glide**: hold Space in the air to float, and ride warm updrafts upward
+- **Katamari snowballs**: hold E in the snow to roll a growing ball, then stack three into a snowman
+- Squash & stretch, hit-stop on big moments, kickable pinecones and snowballs
+- **Snowpuff pet** that hops onto your head when you stand still, chases snowballs, points at nearby gifts and digs up coins
+
+### 🎣 Things to do
+- **Ice fishing**: cast, watch the ripples, strike on the bite, then reel by keeping the hook in the moving gold band. **16 fish and relics** from Tiny to Trophy, some only at sunset or night
+- **Café barista**: pick a base (cocoa, mocha, chai, cider), add toppings and serve orders before customers lose patience, or pour one to go
+- **Cozy Warmth**: rest by the hearth or a fire pit for higher jumps and longer glides
+- **Town Outfitter**: buy hats, scarves, Snowpuff colours and accessories, plus traversal perks (Waxed Belly-Board, Long-Tail Scarf, Snow-Cannon Mittens) with coins **and rare catches**
+- **Peaks time trial**: Bronze / Silver / Gold. Gold unlocks the **Summit Crown** and the **Aurora Trail**
+- **Snowball Blitz**: 30 seconds of pop-up target practice
+
+### 🐧 A living town
+- NPCs with routines: fishing at the harbor, warming flippers by the fire, skating on the pond, dancing at the tree, watching Blitz
+- Comic speech bubbles that type out
+- **4 quests**, including *Cocoa for the Keeper* (deliver a hot cocoa before it cools!) and *The Lost Ice-Skate*
+- Sit on benches, rock in the café rocking chair, and dance by the tree to make its lights pulse
+
+### 📔 The Field Guide (Tab)
+A two-page notebook with bookmarks:
+1. **Outfitter & Wardrobe**
+2. **Fish & Oddities Stamp Book** (undiscovered fish show as silhouettes)
+3. **Quests & 15 Gifts**, with wax seals and hints
+4. **Photo Mode & Settings**: graphics quality, music/SFX volume and postcard frames
+
+**Photo Mode (P)** hides the HUD and gives you a free orbit camera. Pick a Postcard, Polaroid or Stamp frame and press Space to save a PNG.
+
+### 🎵 Sound
+All music and sound effects are made in code with the Web Audio API. The music crossfades by zone: a marimba in Town, muffled chords and fire crackle in the Café, and wind chimes on the Peaks. Footsteps change on snow, wood, stone and ice.
 
 | | |
 |---|---|
-| ![Penguin close-up](docs/penguin-closeup.jpg) | ![Frosty Peaks parkour](docs/frosty-peaks.jpg) |
-| ![Snowball Blitz](docs/snowball-blitz.jpg) | ![Snow Forts](docs/snow-forts.jpg) |
-| ![The Iceberg](docs/iceberg.jpg) | ![Cocoa Café](docs/cocoa-cafe.jpg) |
+| ![Belly-sliding down the Summit Chute](docs/belly-slide.jpg) | ![Ice fishing at sunset off the Lighthouse Pier](docs/fishing.jpg) |
+| ![The Cocoa Café barista station](docs/barista.jpg) | ![Summit Lookout at night](docs/summit-lookout.jpg) |
+| ![Field Guide: Wardrobe and Outfitter](docs/field-guide.jpg) | ![Field Guide: Stamp Book](docs/stamp-book.jpg) |
 
 ## 🎮 Controls
 
 | Key | Action |
 |---|---|
 | **W A S D** / arrow keys, or **click** the snow | Waddle |
-| **Space** | Jump |
-| **Drag** the mouse · **scroll** · **Q / E** | Look around · zoom · turn camera |
-| **T** | Throw a snowball where your mouse points |
+| **Drag** · **scroll** | Look around · zoom |
+| **Space** | Jump (hold in the air to **glide**) |
+| **Shift** / **right-click** | Belly slide (Space while sliding = momentum hop) |
+| **E** (hold, in snow) | Roll a snowball |
+| **T** | Throw a snowball |
+| **F** | Interact: talk, fish, brew, sit, use a viewfinder |
 | **1 / 2 / 3 / 4** | Wave · Dance · Sit · Cheer |
+| **Tab** | Field Guide |
+| **P** | Photo Mode |
+| **N** | Change the atmosphere |
 | **Enter** | Chat |
-| **M** | Map |
-| **R** | Restart the parkour run (in Frosty Peaks) |
-| **Click** during Snowball Blitz | Throw at the targets |
-
-Walk into the glowing rings to travel between places. The pink ring at the back of Town Square goes to Frosty Peaks, and the red ring in the Snow Forts starts Snowball Blitz.
+| **R** | Restart a Peaks run |
 
 ## 🚀 Run it yourself
 
@@ -71,29 +98,34 @@ Then open <http://localhost:8000> in Chrome, Edge or Firefox.
 
 ```
 test-penguin-game/
-├── index.html        # page layout: title screen, HUD, menus
-├── css/
-│   └── style.css     # all the UI styling
+├── index.html           # title screen, HUD, Field Guide, photo mode
+├── css/style.css        # parchment & carved-cedar UI
 ├── js/
-│   ├── main.js       # renderer, game loop, player, NPCs, camera, rooms
-│   ├── penguin.js    # 3D penguin + outfits + Snowpuff pets + animation
-│   ├── rooms.js      # the places on the island (+ Snowball Blitz targets)
-│   ├── peaks.js      # Frosty Peaks parkour course
-│   ├── props.js      # trees, cabins, lamps, fairy lights, snowmen, gifts…
-│   ├── details.js    # extra set dressing: sleigh, mailbox, barrels, bookshelf…
-│   ├── sky.js        # twilight / aurora sky and reflection environment
-│   ├── particles.js  # snowfall, glitter, smoke, embers, bursts
-│   ├── textures.js   # procedurally generated textures (no image files!)
-│   ├── audio.js      # Web Audio sound effects + music box
-│   └── ui.js         # wardrobe, map, emotes, chat, toasts
-└── docs/             # screenshots for this README
+│   ├── main.js          # renderer, lighting & atmosphere, game loop, camera, minigames
+│   ├── state.js         # shared game state + hooks between modules
+│   ├── world.js         # Snowdrift Valley: sculpted terrain and zones
+│   ├── assets-blender.js# lathe/bevel "Blender-grade" assets: cabins, pines, lighthouse…
+│   ├── materials.js     # procedural PBR materials (cedar, shingles, sparkle snow…)
+│   ├── player.js        # slide, glide, snowball rolling, squash & stretch, pet AI
+│   ├── physics.js       # collision + ground queries
+│   ├── penguin.js       # penguins, outfits, Snowpuff pets, animation
+│   ├── rooms.js         # NPCs, gifts and the café interior
+│   ├── peaks.js         # Frosty Peaks time trial course
+│   ├── fishing.js       # ice fishing + fish catalogue
+│   ├── cafe.js          # barista brewing + Cozy Warmth
+│   ├── quests.js        # NPC routines, quests, seats, kickables
+│   ├── shop.js          # Town Outfitter + perks
+│   ├── props.js, details.js, sky.js, particles.js, textures.js
+│   ├── audio.js         # Web Audio SFX + adaptive zone music
+│   └── ui.js            # HUD, Field Guide, photo mode
+└── docs/                # screenshots for this README
 ```
 
-Every model is built from code (no 3D model files), so the whole game is only a few hundred KB.
+Every model and texture is built from code (no 3D model or image files), so the whole game is only a few hundred KB.
 
 ## 🛠️ Built with
 
-- [Three.js](https://threejs.org/) r170 (WebGL, physically based materials, post-processing bloom)
+- [Three.js](https://threejs.org/) r170 (WebGL, PBR materials, ACES tone mapping, soft shadows, bloom)
 - Vanilla JavaScript (ES modules), HTML and CSS
 - Fonts: [Fredoka](https://fonts.google.com/specimen/Fredoka) and [Nunito](https://fonts.google.com/specimen/Nunito) from Google Fonts
 

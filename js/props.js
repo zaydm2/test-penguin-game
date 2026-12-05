@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { snowNormal, logTexture, woodTexture, signTexture, giftTexture, fbm, noise2 } from './textures.js';
 import { Riser } from './particles.js';
+import { sculptedPine, logCabin } from './assets-blender.js';
 
 // ---------------- materials ----------------
 export const MAT = {
@@ -111,16 +112,10 @@ trunkGeo.translate(0, 0.7, 0);
 const snowCapGeo = new THREE.ConeGeometry(0.42, 0.55, 14);
 
 export function pineTree(ctx, x, z, scale = 1, y = 0) {
-  const g = new THREE.Group();
-  g.add(new THREE.Mesh(trunkGeo, MAT.bark));
-  pineVariant(Math.floor(Math.abs(x * 7 + z * 3)) % 4).forEach(geo => g.add(new THREE.Mesh(geo, MAT.pine)));
-  const cap = new THREE.Mesh(snowCapGeo, MAT.snowSoft);
-  cap.position.y = 4.65;
-  g.add(cap);
+  // sculpted lathe pine (drooping snow-laden tiers, flared roots, wind sway)
+  const g = sculptedPine(scale, Math.floor(Math.abs(x * 7 + z * 3)) % 4);
   g.position.set(x, y, z);
-  g.scale.setScalar(scale);
   g.rotation.y = Math.random() * Math.PI;
-  shadows(g, true, true);
   ctx.group.add(g);
   ctx.colliders.push({ x, z, r: 0.9 * scale });
   return g;
@@ -441,8 +436,16 @@ export function wreath(s = 1) {
 }
 
 // ---------------- cozy cabin / shop ----------------
-// Front of the cabin faces local +z. Options: w,d,h, roof color, sign text, chimney, door portal hook.
-export function cabin(ctx, { x, z, ry = 0, w = 7, d = 5.5, h = 3.4, roof = 0x8e2b2b, wall = null, sign = 'Shop', signColor = '#7b3f1e', windowColor = null, chimney = true }) {
+// Front of the cabin faces local +z. Now built by the sculpted log-cabin generator; this wrapper
+// adds the fairy lights along the front eave.
+export function cabin(ctx, opts) {
+  const r = logCabin(ctx, opts);
+  const curve = r.eaveCurve, n = Math.round((opts.w || 7) * 2.2);
+  const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.015, 5), MAT.iron); r.group.add(wire);
+  for (let i = 0; i < n; i++) { const b = new THREE.Mesh(bulbGeo, BULBS[i % BULBS.length]); b.position.copy(curve.getPoint((i + 0.5) / n)); b.position.y -= 0.07; r.group.add(b); }
+  return r;
+}
+export function oldCabin(ctx, { x, z, ry = 0, w = 7, d = 5.5, h = 3.4, roof = 0x8e2b2b, wall = null, sign = 'Shop', signColor = '#7b3f1e', windowColor = null, chimney = true }) {
   const g = new THREE.Group();
   const wallTex = logTexture().clone();
   wallTex.repeat.set(w / 3, h / 2.2);

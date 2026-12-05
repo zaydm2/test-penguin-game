@@ -238,8 +238,8 @@ function clouds(ctx) {
   const puffGeo = new THREE.SphereGeometry(1, 18, 12);
   const puffMat = new THREE.MeshStandardMaterial({ color: 0xf4ecff, roughness: 1, emissive: 0x2a2040, emissiveIntensity: 0.5 });
   const list = [];
-  for (let c = 0; c < 46; c++) {
-    const far = c > 30;
+  for (let c = 0; c < 30; c++) {
+    const far = false;
     const cx = (Math.random() - 0.5) * (far ? 160 : 60), cz = 8 - Math.random() * (far ? 140 : 90);
     if (Math.abs(cx) < (far ? 28 : 7)) continue;
     const cy = far ? -6 + Math.random() * 18 : -14 + Math.random() * 6;
@@ -272,9 +272,8 @@ function lanterns(ctx, spots) {
 }
 
 export function buildPeaks(ctx) {
-  ctx.platforms = [];
+  ctx.platforms = ctx.platforms || [];
   clouds(ctx);
-  mountains(ctx);
 
   // ---- start island ----
   island(ctx, 0, 3, 0, 7.2, 1);
@@ -295,8 +294,6 @@ export function buildPeaks(ctx) {
   ctx.colliders.push({ x: 3.6, z: 3.4, r: 0.2 });
   const giftPile = giftBox(0.6, '#2a5bd7', '#ffffff'); giftPile.position.set(-4.6, 0, 3.6); ctx.group.add(giftPile);
   const gp2 = giftBox(0.4, '#c8102e', '#ffd24a'); gp2.position.set(-4.0, 0, 4.2); gp2.rotation.y = 0.6; ctx.group.add(gp2);
-
-  portal(ctx, -4, 7.2, 'Town Square', 0xffb35c);
 
   // ---- the course (z goes negative, climbing up) ----
   island(ctx, 0, -6.6, 0.3, 1.6, 2);
@@ -334,8 +331,6 @@ export function buildPeaks(ctx) {
   ctx.colliders.push({ x: -1, z: -73.4, r: 0.2 }, { x: 1, z: -73.4, r: 0.2 });
   let swing = 0;
   ctx.updaters.push((dt, t) => { swing *= Math.pow(0.25, dt); bellPivot.rotation.z = Math.sin(t * 7) * swing * 0.6; });
-  portal(ctx, -3.2, -70.2, 'Town Square', 0xffb35c).position.y = 10;
-  portal(ctx, 3.4, -70.2, '↺ Run again', 0x7fe3ff).position.y = 10;
 
   // fairy lights strung along the course for a festive glow
   // (strung between the arch posts and the checkpoint flag poles)
@@ -349,9 +344,5 @@ export function buildPeaks(ctx) {
     checkpoints: [cp1, cp2],
     finish: { x: 0, z: -71.5, y: 10, r: 4.4, ring() { swing = 1; } }
   };
-  ctx.exits = [
-    { x: -4, z: 7.2, target: 'town', spawn: [-5, 10.2] },
-    { x: -3.2, z: -70.2, y: 10, target: 'town', spawn: [-5, 10.2] },
-    { x: 3.4, z: -70.2, y: 10, target: 'peaks', spawn: null }
-  ];
+  ctx.exits = [];
 }

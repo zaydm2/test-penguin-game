@@ -23,6 +23,9 @@ export const HATS = [
   { id: 'beanie', label: '🧶 Beanie' },
   { id: 'propeller', label: '🌀 Propeller' },
   { id: 'crown', label: '👑 Crown' },
+  { id: 'summit', label: '🏔️ Summit Crown' },
+  { id: 'earmuffs', label: '🎧 Earmuffs' },
+  { id: 'beret', label: '🎨 Beret' },
   { id: 'none', label: 'None' }
 ];
 
@@ -31,6 +34,8 @@ export const SCARVES = [
   { id: 'candy', label: 'Candy Cane', hex: 0xffffff },
   { id: 'green', label: 'Pine', hex: 0x1f8a5b },
   { id: 'blue', label: 'Ice', hex: 0x3a86ff },
+  { id: 'longtail', label: 'Long-Tail', hex: 0xf2a93b },
+  { id: 'aurora', label: 'Aurora', hex: 0x47e0b0 },
   { id: 'none', label: 'None' }
 ];
 
@@ -285,6 +290,34 @@ function buildHat(id) {
     }
     g.position.set(0, 0.45, 0);
     g.rotation.z = 0.12;
+  } else if (id === 'summit') {
+    // gold-time reward: a band of little snow-capped peaks with a glowing star
+    const band = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0.3, 0), new THREE.Vector2(0.31, 0.05), new THREE.Vector2(0.3, 0.12), new THREE.Vector2(0.28, 0.14)], 40), M.gold);
+    band.material.side = THREE.DoubleSide; g.add(band);
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2, h = i % 2 ? 0.17 : 0.24;
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(0.075, h, 5), M.gold);
+      peak.position.set(Math.sin(a) * 0.29, 0.12 + h / 2, Math.cos(a) * 0.29); g.add(peak);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.04, h * 0.35, 5), M.white);
+      cap.position.set(Math.sin(a) * 0.29, 0.12 + h * 0.85, Math.cos(a) * 0.29); g.add(cap);
+    }
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 0.9) }));
+    star.position.set(0, 0.2, 0.31); star.scale.set(1, 1.3, 0.5); g.add(star);
+    g.position.set(0, 0.42, 0); g.rotation.z = -0.1;
+  } else if (id === 'earmuffs') {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 10, 40, Math.PI), M.gold);
+    band.rotation.y = Math.PI / 2; g.add(band);
+    [-1, 1].forEach(sx => {
+      const muff = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), M.fur);
+      muff.position.set(sx * 0.43, 0, 0); muff.scale.set(0.7, 1, 1); g.add(muff);
+    });
+    g.position.set(0, 0.0, 0);
+  } else if (id === 'beret') {
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xc0283c, roughness: 0.85, sheen: 1, sheenColor: 0xffb0b0, normalMap: knitNormal() });
+    const cap = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0, 0.14), new THREE.Vector2(0.3, 0.12), new THREE.Vector2(0.44, 0.05), new THREE.Vector2(0.42, -0.01), new THREE.Vector2(0.3, -0.02)], 36), mat);
+    cap.material.side = THREE.DoubleSide; g.add(cap);
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.08, 8), mat); stalk.position.y = 0.17; g.add(stalk);
+    g.position.set(0.04, 0.38, -0.02); g.rotation.set(-0.15, 0, 0.32);
   }
   return shadow(g);
 }
@@ -295,6 +328,8 @@ function scarfMaterial(id) {
   const s = SCARVES.find(s => s.id === id);
   const opts = { color: s.hex, roughness: 0.9, sheen: 1, sheenColor: 0xffffff, sheenRoughness: 0.6, normalMap: knitNormal(), normalScale: new THREE.Vector2(0.9, 0.9) };
   if (id === 'candy') { opts.map = giftTexture('#ffffff', '#d62839'); }
+  if (id === 'longtail') { opts.map = giftTexture('#f2a93b', '#c8102e'); }
+  if (id === 'aurora') { opts.emissive = new THREE.Color(0x1a8f78); opts.emissiveIntensity = 0.6; opts.sheenColor = new THREE.Color(0xb48cff); }
   return (scarfMats[id] = new THREE.MeshPhysicalMaterial(opts));
 }
 
@@ -320,6 +355,17 @@ function buildScarf(id) {
     f.position.set(0.3 + (i - 1.5) * 0.04, -0.54, 0.5);
     f.rotation.x = 0.35;
     g.add(f);
+  }
+  // Long-Tail Scarf: a long knitted streamer that flutters behind you (and lets you glide longer)
+  if (id === 'longtail' || id === 'aurora') {
+    const pts = []; for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector3(-0.1, -0.05 - i * 0.02, -0.45 - i * 0.16));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const geo = new THREE.TubeGeometry(curve, 24, 0.07, 8, false);
+    geo.scale(1.3, 0.5, 1);
+    const streamer = new THREE.Mesh(geo, mat);
+    g.add(streamer);
+    g.userData.streamer = streamer;
+    g.userData.streamerBase = geo.attributes.position.array.slice();
   }
   g.traverse(c => { if (c.isMesh) c.castShadow = true; });
   g.position.y = 1.22;
@@ -518,7 +564,7 @@ export function createPenguin(cfg) {
       const hat = buildHat(c.hat);
       hatSlot.add(hat);
       P.spinner = hat.userData.spinner || null;
-      tuft.visible = c.hat === 'none' || c.hat === 'antlers' || c.hat === 'crown';
+      tuft.visible = ['none', 'antlers', 'crown', 'summit', 'earmuffs'].includes(c.hat);
       P.scarf = buildScarf(c.scarf);
       scarfSlot.add(P.scarf);
     }

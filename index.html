@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Test Penguin Game — Snowdrift Island</title>
-  <meta name="description" content="A cozy 3D Christmas penguin hangout made with Three.js. Waddle around a snowy island, decorate your penguin, throw snowballs and find hidden gifts." />
+  <title>Test Penguin Game — Snowdrift Valley</title>
+  <meta name="description" content="A cozy 3D Christmas penguin adventure made with Three.js. Belly-slide down the Summit Chute, fish off the iceberg, brew cocoa, finish quests and find 15 hidden gifts in one seamless snowy valley." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐧</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
   <script type="importmap">
     {
@@ -24,107 +24,94 @@
 
   <!-- ===== Title screen ===== -->
   <div id="title-screen" class="screen">
-    <div class="title-card">
+    <div class="title-card parchment stitched">
       <div class="logo">
         <span class="logo-small">Test</span>
         <span class="logo-big">Penguin Game</span>
-        <span class="logo-sub">❄️ Snowdrift Island · Holiday Edition ❄️</span>
+        <span class="logo-sub">❄ Snowdrift Valley · Holiday Edition ❄</span>
       </div>
       <label class="field-label" for="title-name">Penguin name</label>
       <input id="title-name" type="text" maxlength="14" placeholder="Your name" autocomplete="off" />
       <div class="field-label">Feather color</div>
       <div class="swatch-row" id="title-colors"></div>
-      <button id="play-btn" class="big-btn" disabled>Loading island…</button>
+      <button id="play-btn" class="big-btn" disabled>Loading valley…</button>
       <div class="controls-hint">
-        <span><b>WASD</b> / click to waddle</span>
-        <span><b>Drag</b> to look around</span>
-        <span><b>Space</b> jump</span>
-        <span><b>T</b> snowball</span>
-        <span><b>1-4</b> actions</span>
-        <span><b>Enter</b> chat</span>
+        <span class="wood-tag small"><kbd>WASD</kbd>Waddle</span>
+        <span class="wood-tag small"><kbd>Space</kbd>Jump · hold to Glide</span>
+        <span class="wood-tag small"><kbd>Shift</kbd>Belly Slide</span>
+        <span class="wood-tag small"><kbd>E</kbd>Roll Snowball</span>
+        <span class="wood-tag small"><kbd>F</kbd>Interact</span>
+        <span class="wood-tag small"><kbd>Tab</kbd>Field Guide</span>
       </div>
     </div>
   </div>
 
   <!-- ===== HUD ===== -->
   <div id="hud" class="hidden">
-    <div id="hud-left">
-      <div class="pill" id="room-pill"><span id="room-icon">🎄</span><span id="room-name">Town Square</span></div>
-      <div class="pill small" id="coin-pill">🪙 <span id="coin-count">0</span></div>
-      <div class="pill small" id="gift-pill" title="Hidden gifts found">🎁 <span id="gift-count">0/15</span></div>
+    <div id="hud-tl">
+      <div id="coin-pouch" class="wood-plank" title="Coin Pouch">
+        <span class="pouch">👛</span><b id="coin-count">0</b>
+        <span class="divider"></span>
+        <span class="gift-ico">🎁</span><b id="gift-count">0/15</b>
+      </div>
+      <button id="sundial" class="sundial" title="Atmosphere Sundial — click or press N">
+        <span class="dial"><span class="dial-ticks"></span><span class="gnomon"></span></span>
+        <span class="dial-label"><b id="atmos-icon">☀️</b><small id="atmos-name">Golden Alpine Afternoon</small></span>
+      </button>
+      <div id="zone-tag" class="parchment-tag"><span id="room-icon">🎄</span><span id="room-name">Town Square</span></div>
+      <div id="warmth" class="warmth off" title="Cozy Warmth"><span>🔥</span><i><b id="warmth-fill"></b></i></div>
     </div>
-    <div id="hud-right">
-      <button class="pill btn" id="btn-map" title="Map (M)">🗺️ Map</button>
-      <button class="pill btn icon" id="btn-music" title="Music">🎵</button>
-      <button class="pill btn icon" id="btn-sound" title="Sound effects">🔊</button>
-      <button class="pill btn icon" id="btn-quality" title="Graphics quality">✨</button>
-      <button class="pill btn icon" id="btn-help" title="Controls">❔</button>
-    </div>
-
-    <div id="dock">
-      <button class="dock-btn" id="btn-style" data-tip="Wardrobe">🐧</button>
-      <button class="dock-btn" id="btn-emote" data-tip="Emotes">😊</button>
-      <button class="dock-btn" id="btn-action" data-tip="Actions">💃</button>
-      <button class="dock-btn" id="btn-snowball" data-tip="Snowball (T)">❄️</button>
-      <form id="chat-wrap" autocomplete="off">
-        <input id="chat-input" type="text" maxlength="60" placeholder="Press Enter to chat…" />
-        <button id="chat-send" type="submit">Send</button>
-      </form>
+    <div id="hud-tr">
+      <button class="wood-tag icon" id="btn-guide" title="Field Guide (Tab)">📔</button>
+      <button class="wood-tag icon" id="btn-photo" title="Photo Mode (P)">📷</button>
+      <button class="wood-tag icon" id="btn-music" title="Music on/off">🎵</button>
     </div>
 
-    <div class="popover" id="emote-menu"></div>
-    <div class="popover" id="action-menu">
-      <button class="action-btn" data-action="wave"><span>👋 Wave</span><kbd>1</kbd></button>
-      <button class="action-btn" data-action="dance"><span>💃 Dance</span><kbd>2</kbd></button>
-      <button class="action-btn" data-action="sit"><span>🪑 Sit</span><kbd>3</kbd></button>
-      <button class="action-btn" data-action="cheer"><span>🙌 Cheer</span><kbd>4</kbd></button>
+    <div id="hotkeys">
+      <span class="wood-tag"><kbd>Space</kbd>Jump / Glide</span>
+      <span class="wood-tag"><kbd>Shift</kbd>Slide</span>
+      <span class="wood-tag"><kbd>E</kbd>Roll</span>
+      <span class="wood-tag"><kbd>T</kbd>Throw</span>
+      <span class="wood-tag"><kbd>Tab</kbd>Field Guide</span>
+      <span class="wood-tag"><kbd>P</kbd>Photo</span>
+    </div>
+
+    <form id="chat-wrap" autocomplete="off">
+      <button type="button" id="btn-emote" class="wood-tag icon" title="Emotes">😊</button>
+      <input id="chat-input" type="text" maxlength="60" placeholder="Press Enter to chat…" />
+      <button id="chat-send" class="wood-tag" type="submit">Say</button>
+    </form>
+    <div class="popover parchment" id="emote-menu"></div>
+  </div>
+
+  <!-- ===== Field Guide (two-page notebook) ===== -->
+  <div id="guide" class="hidden">
+    <div class="notebook">
+      <div class="bookmarks">
+        <button data-page="gear" class="bm bm-1">🧣<span>Outfitter</span></button>
+        <button data-page="stamps" class="bm bm-2">🐟<span>Stamp Book</span></button>
+        <button data-page="quests" class="bm bm-3">📜<span>Quests</span></button>
+        <button data-page="settings" class="bm bm-4">📷<span>Photo &amp; Settings</span></button>
+      </div>
+      <div class="page left"><div class="page-inner" id="page-left"></div></div>
+      <div class="spine"></div>
+      <div class="page right"><div class="page-inner" id="page-right"></div></div>
+      <button class="close-x" id="guide-close" title="Close (Tab / Esc)">✕</button>
     </div>
   </div>
 
-  <!-- ===== Wardrobe ===== -->
-  <div class="modal" id="style-modal">
-    <div class="modal-card">
-      <div class="modal-head"><h2>🐧 Wardrobe</h2><button class="close-x" data-close="style-modal">✕</button></div>
-      <div class="field-label">Name</div>
-      <input id="name-input" type="text" maxlength="14" />
-      <div class="field-label">Feather color</div>
-      <div class="swatch-row" id="color-swatches"></div>
-      <div class="field-label">Hat</div>
-      <div class="chip-row" id="hat-options"></div>
-      <div class="field-label">Scarf</div>
-      <div class="chip-row" id="scarf-options"></div>
-      <div class="field-label">Snowpuff pet</div>
-      <div class="chip-row" id="puff-options"></div>
+  <!-- ===== Photo mode ===== -->
+  <div id="photo-ui" class="hidden">
+    <div id="photo-frame"></div>
+    <div class="photo-bar wood-plank">
+      <span><kbd>Drag</kbd> orbit</span><span><kbd>Wheel</kbd> zoom</span><span><kbd>1-4</kbd> frame: <b id="frame-name">None</b></span>
+      <span><kbd>Space</kbd> snap</span><span><kbd>Esc</kbd> exit</span>
     </div>
   </div>
-
-  <!-- ===== Map ===== -->
-  <div class="modal" id="map-modal">
-    <div class="modal-card">
-      <div class="modal-head"><h2>🗺️ Snowdrift Island</h2><button class="close-x" data-close="map-modal">✕</button></div>
-      <div class="map-grid" id="map-grid"></div>
-    </div>
-  </div>
-
-  <!-- ===== Help ===== -->
-  <div class="modal" id="help-modal">
-    <div class="modal-card">
-      <div class="modal-head"><h2>❔ How to play</h2><button class="close-x" data-close="help-modal">✕</button></div>
-      <ul class="help-list">
-        <li><b>WASD / arrow keys</b> or <b>click the snow</b> to waddle around.</li>
-        <li><b>Drag</b> with the mouse to look around, <b>scroll</b> to zoom, <b>Q / E</b> to turn the camera.</li>
-        <li><b>T</b> throws a snowball where your mouse points. Hit the target at the Snow Forts for coins!</li>
-        <li><b>1</b> wave · <b>2</b> dance · <b>3</b> sit · <b>4</b> cheer.</li>
-        <li><b>Enter</b> to chat. Say hi and the penguins will answer.</li>
-        <li>Walk into the <b>glowing rings</b> to travel, or open the <b>Map (M)</b>.</li>
-        <li><b>Space</b> jumps. Try the <b>Frosty Peaks</b> parkour course (glowing ring at the back of Town Square). <b>R</b> restarts a run.</li>
-        <li>At the <b>Snow Forts</b>, step on the red ring to play <b>Snowball Blitz</b>: click to hit as many pop-up targets as you can in 30 seconds!</li>
-        <li>There are <b>15 golden gifts</b> hidden around the island. Can you find them all? 🎁</li>
-      </ul>
-    </div>
-  </div>
+  <div id="flash"></div>
 
   <div id="mg-hud" class="hidden"><div class="mg-title"></div><div class="mg-main"></div><div class="mg-sub"></div></div>
+  <div id="letterbox"><div class="lb-bar top"></div><div class="lb-bar bottom"><span class="lb-title"></span><span class="lb-hint">any key to return</span></div></div>
   <div id="toasts"></div>
   <div id="fade"></div>
 
